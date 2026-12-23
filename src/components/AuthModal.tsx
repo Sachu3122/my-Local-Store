@@ -49,7 +49,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [role, setRole] = useState<UserRole>(initialRole);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('+91 ');
+  const [phoneDigits, setPhoneDigits] = useState('');
   const [password, setPassword] = useState('');
 
   // Phone OTP verification state
@@ -137,11 +137,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   if (!open) return null;
 
-  const phoneDigits = phone.replace(/\D/g, '');
-  const canSendOtp = phoneDigits.length >= 10 && !otpSending && otpCooldown === 0;
+  const extractTenDigits = (raw: string): string => {
+    let digits = raw.replace(/\D/g, '');
+    if (digits.length > 10 && digits.startsWith('91')) {
+      digits = digits.slice(2);
+    }
+    return digits.slice(0, 10);
+  };
+
+  const fullPhone = `+91${phoneDigits}`;
+  const canSendOtp = phoneDigits.length === 10 && !otpSending && otpCooldown === 0;
 
   const handlePhoneChange = (nextVal: string) => {
-    setPhone(nextVal);
+    const cleaned = extractTenDigits(nextVal);
+    setPhoneDigits(cleaned);
     if (phoneVerifiedToken || otpSent) {
       setPhoneVerifiedToken(null);
       setVerifiedPhoneLabel(null);
@@ -155,7 +164,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const handleSendPhoneOtp = async () => {
     setError('');
     setOtpMessage('');
-    if (phoneDigits.length < 10) {
+    if (phoneDigits.length !== 10) {
       setError('Enter a valid 10-digit mobile number to receive an OTP.');
       return;
     }
@@ -164,17 +173,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const res = await apiRequest<{
         ok: boolean;
         normalizedPhone: string;
+        deliveryMode?: 'sms' | 'preview';
         otpPreview?: string;
       }>('/api/auth/send-phone-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone: fullPhone }),
       });
       setOtpSent(true);
       setOtpCooldown(15);
       if (res.otpPreview) {
         setOtpPreview(res.otpPreview);
         setOtpCode(res.otpPreview);
-        setOtpMessage(`OTP sent to ${res.normalizedPhone}.`);
+        setOtpMessage(
+          `SMS gateway is not connected in this environment. Use your verification code below for ${res.normalizedPhone}.`
+        );
       } else {
         setOtpPreview(null);
         setOtpMessage(`OTP sent via SMS to ${res.normalizedPhone}.`);
@@ -201,11 +213,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         phoneVerificationToken: string;
       }>('/api/auth/verify-phone-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone, code: otpCode.trim() }),
+        body: JSON.stringify({ phone: fullPhone, code: otpCode.trim() }),
       });
       setPhoneVerifiedToken(res.phoneVerificationToken);
       setVerifiedPhoneLabel(res.normalizedPhone);
-      setPhone(res.normalizedPhone);
+      setPhoneDigits(extractTenDigits(res.normalizedPhone));
       setOtpSent(false);
       setOtpPreview(null);
       setOtpMessage('Mobile number verified.');
@@ -291,7 +303,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           body: JSON.stringify({
             name,
             email,
-            phone,
+            phone: fullPhone,
             phoneVerificationToken: phoneVerifiedToken,
             password,
             role,
@@ -475,36 +487,58 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               {/* Mobile Number with OTP Validation */}
-              <div className="p-3.5 rounded-xl surface-subtle space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="text-xs font-semibold flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+              <div className="p-3.5 rounded-xl surface-subtle space-y-3 overflow-hidden min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold flex items-center gap-1.5 min-w-0">
+                    <Smartphone className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
                     <span>Mobile Number (OTP Required)</span>
                   </label>
-                  {phoneVerifiedToken && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--success)' }}>
+                  {phoneVerifiedToken ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold shrink-0" style={{ color: 'var(--success)' }}>
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       Verified
+                    </span>
+                  ) : (
+                    <span
+                      className="text-[11px] font-mono-num shrink-0"
+                      style={{ color: phoneDigits.length === 10 ? 'var(--success)' : 'var(--text-muted)' }}
+                    >
+                      {phoneDigits.length}/10 digits
                     </span>
                   )}
                 </div>
 
-                <div className="flex gap-2">
-                  <input
-                    required
-                    type="tel"
-                    inputMode="tel"
-                    disabled={Boolean(phoneVerifiedToken)}
-                    value={phone}
-                    onChange={(e) => handlePhoneChange(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm min-h-[44px] disabled:opacity-75"
-                  />
+                <div className="flex flex-col sm:flex-row gap-2 min-w-0">
+                  <div
+                    className="input-field flex items-center rounded-lg min-w-0 flex-1 overflow-hidden focus-within:ring-2"
+                    style={{ opacity: phoneVerifiedToken ? 0.75 : 1 }}
+                  >
+                    <span
+                      className="px-3 py-2.5 text-sm font-medium border-r select-none shrink-0"
+                      style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-subtle)' }}
+                    >
+                      +91
+                    </span>
+                    <input
+                      required
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={10}
+                      pattern="[0-9]{10}"
+                      autoComplete="tel-national"
+                      disabled={Boolean(phoneVerifiedToken)}
+                      value={phoneDigits}
+                      onChange={(e) => handlePhoneChange(e.target.value)}
+                      placeholder="9876543210"
+                      aria-label="10-digit mobile number"
+                      className="bg-transparent border-0 outline-none focus:ring-0 w-full min-w-0 px-3 py-2.5 text-sm min-h-[44px] font-mono-num tracking-wide"
+                    />
+                  </div>
                   {phoneVerifiedToken ? (
                     <button
                       type="button"
-                      onClick={() => handlePhoneChange('+91 ')}
-                      className="min-h-[44px] px-3.5 rounded-lg border text-xs font-medium shrink-0"
+                      onClick={() => handlePhoneChange('')}
+                      className="min-h-[44px] w-full sm:w-auto px-3.5 rounded-lg border text-xs font-medium shrink-0 whitespace-nowrap"
                       style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-surface)' }}
                     >
                       Change
@@ -514,7 +548,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       type="button"
                       onClick={handleSendPhoneOtp}
                       disabled={!canSendOtp}
-                      className="btn-primary min-h-[44px] px-4 rounded-lg text-xs font-semibold shrink-0 disabled:opacity-50"
+                      className="btn-primary min-h-[44px] w-full sm:w-auto px-4 rounded-lg text-xs font-semibold shrink-0 whitespace-nowrap disabled:opacity-50"
                     >
                       {otpSending
                         ? 'Sending...'
@@ -528,19 +562,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 {otpSent && !phoneVerifiedToken && (
-                  <div className="space-y-2.5 pt-1">
+                  <div className="space-y-2.5 pt-1 min-w-0">
                     {otpPreview && (
                       <div
-                        className="px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2"
-                        style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-color)' }}
+                        className="px-3.5 py-2.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 min-w-0"
+                        style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
                       >
-                        <span style={{ color: 'var(--text-secondary)' }}>Preview SMS OTP:</span>
-                        <span className="font-mono-num text-sm font-bold tracking-[0.2em]" style={{ color: 'var(--accent-text)' }}>
+                        <div className="min-w-0" style={{ color: 'var(--text-secondary)' }}>
+                          <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>Verification OTP</div>
+                          <div className="text-[11px]">No SMS gateway active — auto-filled below</div>
+                        </div>
+                        <span className="font-mono-num text-base sm:text-lg font-bold tracking-[0.16em] sm:tracking-[0.22em] shrink-0" style={{ color: 'var(--accent-text)' }}>
                           {otpPreview}
                         </span>
                       </div>
                     )}
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2 min-w-0">
                       <input
                         type="text"
                         inputMode="numeric"
@@ -548,20 +585,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         value={otpCode}
                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="Enter 6-digit OTP"
-                        className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm font-mono-num tracking-[0.22em] text-center min-h-[44px]"
+                        className="input-field w-full sm:flex-1 min-w-0 rounded-lg px-3.5 py-2.5 text-sm font-mono-num tracking-[0.22em] text-center min-h-[44px]"
                       />
                       <button
                         type="button"
                         onClick={handleVerifyPhoneOtp}
                         disabled={otpVerifying || otpCode.length !== 6}
-                        className="min-h-[44px] px-4 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                        className="min-h-[44px] w-full sm:w-auto justify-center px-4 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap disabled:opacity-50"
                         style={{
                           borderColor: 'var(--accent)',
                           backgroundColor: 'var(--accent-soft)',
                           color: 'var(--accent-text)',
                         }}
                       >
-                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                         {otpVerifying ? 'Checking...' : 'Verify OTP'}
                       </button>
                     </div>
@@ -570,7 +607,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                 {otpMessage && (
                   <p
-                    className="text-[11px] font-medium"
+                    className="text-[11px] font-medium break-words"
                     style={{ color: phoneVerifiedToken ? 'var(--success)' : 'var(--text-secondary)' }}
                   >
                     {phoneVerifiedToken && verifiedPhoneLabel
@@ -786,6 +823,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
             </>
+          )}
+
+          {mode === 'register' && !phoneVerifiedToken && (
+            <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
+              Tap <strong>Send OTP</strong> and <strong>Verify OTP</strong> above to enable account creation.
+            </p>
           )}
 
           <button

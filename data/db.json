@@ -1,0 +1,885 @@
+{
+  "users": [
+    {
+      "id": "buyer-ananya",
+      "name": "Ananya Deshmukh",
+      "email": "ananya.buyer@vocallocal.example",
+      "phone": "+91 98450 22190",
+      "role": "buyer",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar 100ft Rd"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "bd11835d500a76f106419606193e5121:b36f68087777d13daa960e32b8a43eab6b52429392dcd973c9b3dc84c1e7a1dfe2a4b03cbe626ae88663ab25cb674706b4b7f2bb85db28255a873bd22e007af4",
+      "createdAt": "2026-11-08T11:55:16.666Z",
+      "phoneVerified": true
+    },
+    {
+      "id": "sup-sharma-steel",
+      "name": "Rajesh Sharma",
+      "email": "rajesh@sharmahardware.example",
+      "phone": "+91 98801 44512",
+      "role": "supplier",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9912,
+        "lng": 77.5521,
+        "address": "Yeshwanthpur Industrial Hub"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "68157f1c87211d7fd25b936a3141e02e:f6a28af12f75f9f3321e93d609d222403dd941e88c89fc1d7872b840f34092ad8e36ac08206c91947e557d199c4deb9eb423954feb71a3dd91fe282ae20de445",
+      "createdAt": "2026-08-25T11:55:16.666Z",
+      "supplierProfile": {
+        "businessName": "Sharma Industrial & Plumbing",
+        "category": "Industrial Hardware",
+        "gstNumber": "29AABCS1429B1ZS",
+        "description": "Direct stockist of SS 304 pipes, brass valves, fasteners, and industrial plumbing assemblies for contractors and builders.",
+        "operatingRadiusKm": 40,
+        "shopImages": [
+          "/src/assets/images/shop_steel_hardware_1798026562749.jpg",
+          "/src/assets/images/shop_solar_electrical_1798026564739.jpg",
+          "/src/assets/images/hero_local_marketplace_1798026562812.jpg"
+        ],
+        "verified": true,
+        "subscriptionTier": "monthly",
+        "subscriptionEndsAt": "2027-01-16T11:55:16.666Z",
+        "leadsUsed": 18,
+        "freeLeadLimit": 5,
+        "rating": 4.8,
+        "reviewCount": 34,
+        "completedOrders": 61,
+        "responseTimeMin": 12,
+        "allowDirectCalls": true
+      },
+      "phoneVerified": true
+    },
+    {
+      "id": "sup-kaveri-looms",
+      "name": "Meenakshi Sundaram",
+      "email": "meenakshi@kaverilooms.example",
+      "phone": "+91 99002 67811",
+      "role": "supplier",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Chickpet Wholesale Market"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "9ce1e59383279d86ca161b623f56e732:f263fc9c2cce278ec739f979176365048a55e3974c7b2d7df1961ad03245093d8ff6fbed90675ea8047c6b063256323e919aa8cc2b6ee63e6776c9943ca6ae19",
+      "createdAt": "2026-09-24T11:55:16.666Z",
+      "supplierProfile": {
+        "businessName": "Kaveri Cotton & Handloom House",
+        "category": "Textiles & Handloom",
+        "gstNumber": "29AAFCK4821D1Z2",
+        "description": "Wholesale bolts of organic cotton, indigo block prints, khadi linen, and unbleached muslin sourced from regional weaver clusters.",
+        "operatingRadiusKm": 50,
+        "shopImages": [
+          "/src/assets/images/shop_textile_loom_1798026562830.jpg",
+          "/src/assets/images/hero_local_marketplace_1798026562812.jpg",
+          "/src/assets/images/shop_packaging_eco_1798026564012.jpg"
+        ],
+        "verified": true,
+        "subscriptionTier": "free",
+        "subscriptionEndsAt": null,
+        "leadsUsed": 3,
+        "freeLeadLimit": 5,
+        "rating": 4.9,
+        "reviewCount": 27,
+        "completedOrders": 42,
+        "responseTimeMin": 18,
+        "allowDirectCalls": true
+      },
+      "phoneVerified": true
+    },
+    {
+      "id": "sup-surya-electrical",
+      "name": "Vikram Patel",
+      "email": "vikram@suryasolar.example",
+      "phone": "+91 97411 80932",
+      "role": "supplier",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9121,
+        "lng": 77.6446,
+        "address": "HSR Layout Sector 2"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "5262d61d9212215b7d372b0c6fb99f35:79b2f7b7bd1a618adddb4e55d1a09b3b39ab5610fe9c6a92a14282f4b7d7599bac7164dc691cfbf1fc47c14d997c00d1f9d27b4d70a49245cdd70d6b9c42553a",
+      "createdAt": "2026-07-26T11:55:16.666Z",
+      "supplierProfile": {
+        "businessName": "Surya Solar & Electrical Mart",
+        "category": "Solar & Electrical",
+        "gstNumber": "29AAECS7741R1Z9",
+        "description": "Rooftop solar panels, hybrid inverters, industrial copper cables, and high-bay LED lighting with same-day city dispatch.",
+        "operatingRadiusKm": 60,
+        "shopImages": [
+          "/src/assets/images/shop_solar_electrical_1798026564739.jpg",
+          "/src/assets/images/shop_steel_hardware_1798026562749.jpg",
+          "/src/assets/images/hero_local_marketplace_1798026562812.jpg"
+        ],
+        "verified": true,
+        "subscriptionTier": "weekly",
+        "subscriptionEndsAt": "2027-01-08T11:55:16.666Z",
+        "leadsUsed": 11,
+        "freeLeadLimit": 5,
+        "rating": 4.7,
+        "reviewCount": 19,
+        "completedOrders": 33,
+        "responseTimeMin": 15,
+        "allowDirectCalls": true
+      },
+      "phoneVerified": true
+    },
+    {
+      "id": "sup-greenbox-pack",
+      "name": "Rohan Kulkarni",
+      "email": "rohan@greenboxpack.example",
+      "phone": "+91 98440 12870",
+      "role": "supplier",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 13.0285,
+        "lng": 77.5192,
+        "address": "Peenya Industrial Area Phase 2"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "1389c7437560bf1a37421d3a3d8beeac:1cc9c0dfc67f35a553bfae9a42f4c8317eee5aed924428277eec41caa9c9da22b63250743a20a63452ccff157dde5fe6e46d99be56b6435b4dcd46d974e8a885",
+      "createdAt": "2026-10-14T11:55:16.666Z",
+      "supplierProfile": {
+        "businessName": "GreenBox Eco Packaging",
+        "category": "Packaging & Paper",
+        "gstNumber": "29AABCG3310E1Z5",
+        "description": "Custom-sized 3-ply and 5-ply corrugated kraft shipping cartons, retail paper bags, and biodegradable tape at factory rates.",
+        "operatingRadiusKm": 35,
+        "shopImages": [
+          "/src/assets/images/shop_packaging_eco_1798026564012.jpg",
+          "/src/assets/images/shop_textile_loom_1798026562830.jpg",
+          "/src/assets/images/hero_local_marketplace_1798026562812.jpg"
+        ],
+        "verified": true,
+        "subscriptionTier": "free",
+        "subscriptionEndsAt": null,
+        "leadsUsed": 5,
+        "freeLeadLimit": 5,
+        "rating": 4.6,
+        "reviewCount": 14,
+        "completedOrders": 24,
+        "responseTimeMin": 22,
+        "allowDirectCalls": true
+      },
+      "phoneVerified": true
+    },
+    {
+      "id": "sup-deccan-spices",
+      "name": "Kavitha Nair",
+      "email": "kavitha@deccanspices.example",
+      "phone": "+91 99804 51029",
+      "role": "supplier",
+      "emailVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9308,
+        "lng": 77.5838,
+        "address": "Jayanagar 4th Block"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "7260b8543ffcf1de0674c2359e040084:bd994c76e1005ef2df7e8ed34101884ecbd5bfd64060dbd10c70edab7c07d57d849a69150f15ef969f5f013dd7c88a4ed069ce37c2b7c0418e8d7ac1573114ae",
+      "createdAt": "2026-09-04T11:55:16.666Z",
+      "supplierProfile": {
+        "businessName": "Deccan Agro & Spice Traders",
+        "category": "Agro & Spices",
+        "gstNumber": "29AAACD9182M1Z4",
+        "description": "Farm-direct Lakadong turmeric, green cardamom, whole grains, and FSSAI-certified bulk spices for restaurants and retail stores.",
+        "operatingRadiusKm": 30,
+        "shopImages": [
+          "/src/assets/images/shop_agro_spices_1798026564642.jpg",
+          "/src/assets/images/shop_packaging_eco_1798026564012.jpg",
+          "/src/assets/images/hero_local_marketplace_1798026562812.jpg"
+        ],
+        "verified": true,
+        "subscriptionTier": "annual",
+        "subscriptionEndsAt": "2027-02-21T11:55:16.666Z",
+        "leadsUsed": 42,
+        "freeLeadLimit": 5,
+        "rating": 4.9,
+        "reviewCount": 48,
+        "completedOrders": 95,
+        "responseTimeMin": 10,
+        "allowDirectCalls": true
+      },
+      "phoneVerified": true
+    },
+    {
+      "id": "buy-5dc612ab",
+      "name": "Sachin",
+      "email": "adedatharam@gmail.com",
+      "phone": "+919121243921",
+      "role": "buyer",
+      "emailVerified": true,
+      "phoneVerified": true,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "lingapur"
+      },
+      "notificationPrefs": {
+        "pushEnabled": true,
+        "emailEnabled": true,
+        "newLeads": true,
+        "messages": true,
+        "bidUpdates": true,
+        "subscriptionAlerts": true,
+        "minBudget": 0
+      },
+      "passwordHash": "343492b75581007836ced8dfc9553aea:b97b585706a98eff5d1c710e2d16957cc15847479637b570728a38f42596243e55a9bc26eb65664e0c0b69893739a168bd8a2a5606cfcec8d81f413603ceeda1",
+      "verificationCodeHash": null,
+      "verificationCodeExpiresAt": null,
+      "lastVerificationPreviewCode": null,
+      "createdAt": "2026-12-23T14:22:56.903Z"
+    }
+  ],
+  "sessions": [
+    {
+      "tokenHash": "47354cfa2ded3ffae68145b96333d6751cb4e694e2b631d47853c876a9e8753d",
+      "userId": "buyer-ananya",
+      "expiresAt": "2026-12-30T12:03:41.625Z"
+    },
+    {
+      "tokenHash": "ec78ec9ed19c4c4bc3930d4d3e77fef23ad3c7f7fa11c97aa651c97fc1b44123",
+      "userId": "sup-kaveri-looms",
+      "expiresAt": "2026-12-30T12:25:36.842Z"
+    },
+    {
+      "tokenHash": "3f4bf278b5a10b26ffbfb3644172f4f007a62a28cd87e9d7a3c2c92ca2ff021f",
+      "userId": "buyer-ananya",
+      "expiresAt": "2026-12-30T13:39:24.040Z"
+    },
+    {
+      "tokenHash": "c2dba553545dbf3177af750afc50412aab151471b6ccc0c67aa6e6c99868adeb",
+      "userId": "buy-5dc612ab",
+      "expiresAt": "2026-12-30T14:22:56.905Z"
+    }
+  ],
+  "requests": [
+    {
+      "id": "req-74c4f940",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "testing product",
+      "category": "Agro & Spices",
+      "description": "test material",
+      "quantity": "2",
+      "budgetMin": 15000,
+      "budgetMax": 30000,
+      "rangeKm": 60,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar 100ft Rd"
+      },
+      "media": [
+        {
+          "url": "/api/uploads/1171d448-214f-40c9-8d82-78da1de24461.png",
+          "type": "image",
+          "name": "Screenshot 2026-09-10 144816.png"
+        }
+      ],
+      "sharePhoneDirectly": true,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "open",
+      "acceptedBidId": null,
+      "createdAt": "2026-12-23T12:14:21.380Z"
+    },
+    {
+      "id": "req-101",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "500 Corrugated Kraft Shipping Boxes (12×10×8 in)",
+      "category": "Packaging & Paper",
+      "description": "Need 5-ply heavy-duty brown kraft cartons for ceramic shipments. Plain exterior without branding, moisture-resistant liner preferred. Ready to finalize within 2 days.",
+      "quantity": "500 units",
+      "budgetMin": 18000,
+      "budgetMax": 24000,
+      "rangeKm": 25,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar"
+      },
+      "media": [
+        {
+          "url": "/src/assets/images/shop_packaging_eco_1798026564012.jpg",
+          "type": "image",
+          "name": "carton-sample.jpg"
+        }
+      ],
+      "sharePhoneDirectly": true,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "open",
+      "acceptedBidId": null,
+      "createdAt": "2026-12-23T05:55:16.666Z"
+    },
+    {
+      "id": "req-102",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "10kW Commercial Rooftop Solar Kit & Wiring",
+      "category": "Solar & Electrical",
+      "description": "Looking for a complete 10kW mono-PERC panel bundle with hybrid inverter, mounting rails, and 100m armored copper cable. Installation guidance appreciated.",
+      "quantity": "1 complete kit",
+      "budgetMin": 185000,
+      "budgetMax": 240000,
+      "rangeKm": 40,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar"
+      },
+      "media": [
+        {
+          "url": "/src/assets/images/shop_solar_electrical_1798026564739.jpg",
+          "type": "image",
+          "name": "roof-array-spec.jpg"
+        }
+      ],
+      "sharePhoneDirectly": false,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "open",
+      "acceptedBidId": null,
+      "createdAt": "2026-12-22T21:55:16.666Z"
+    },
+    {
+      "id": "req-103",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "Organic Indigo & Ivory Cotton Fabric (120 meters)",
+      "category": "Textiles & Handloom",
+      "description": "Boutique studio sourcing 180 GSM breathable handloom cotton in indigo dyed checks and natural ivory muslin for upcoming resort collection.",
+      "quantity": "120 meters",
+      "budgetMin": 32000,
+      "budgetMax": 42000,
+      "rangeKm": 25,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar"
+      },
+      "media": [
+        {
+          "url": "/src/assets/images/shop_textile_loom_1798026562830.jpg",
+          "type": "image",
+          "name": "fabric-reference.jpg"
+        }
+      ],
+      "sharePhoneDirectly": true,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "completed",
+      "acceptedBidId": "bid-203",
+      "createdAt": "2026-12-14T11:55:16.666Z"
+    },
+    {
+      "id": "req-104",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "SS 304 Seamless Pipes & Brass Ball Valves",
+      "category": "Industrial Hardware",
+      "description": "Bulk plumbing retrofit for cafe kitchen: 25 lengths of 2-inch SS 304 pipe and 18 heavy brass ball valves with pressure rating certificates.",
+      "quantity": "43 pcs lot",
+      "budgetMin": 52000,
+      "budgetMax": 68000,
+      "rangeKm": 30,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar"
+      },
+      "media": [
+        {
+          "url": "/src/assets/images/shop_steel_hardware_1798026562749.jpg",
+          "type": "image",
+          "name": "plumbing-spec.jpg"
+        }
+      ],
+      "sharePhoneDirectly": true,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "open",
+      "acceptedBidId": null,
+      "createdAt": "2026-12-22T13:55:16.666Z"
+    },
+    {
+      "id": "req-105",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "title": "Bulk Organic Turmeric & Green Cardamom",
+      "category": "Agro & Spices",
+      "description": "Monthly supply requirement for artisanal food kitchen: 40 kg high-curcumin turmeric powder and 10 kg bold 8mm green cardamom in airtight packs.",
+      "quantity": "50 kg total",
+      "budgetMin": 26000,
+      "budgetMax": 35000,
+      "rangeKm": 20,
+      "location": {
+        "city": "Bengaluru",
+        "state": "Karnataka",
+        "lat": 12.9716,
+        "lng": 77.5946,
+        "address": "Indiranagar"
+      },
+      "media": [
+        {
+          "url": "/src/assets/images/shop_agro_spices_1798026564642.jpg",
+          "type": "image",
+          "name": "spice-grade.jpg"
+        }
+      ],
+      "sharePhoneDirectly": false,
+      "allowInAppCalls": true,
+      "buyerPhone": "+91 98450 22190",
+      "status": "open",
+      "acceptedBidId": null,
+      "createdAt": "2026-12-21T11:55:16.666Z"
+    }
+  ],
+  "bids": [
+    {
+      "id": "bid-201",
+      "requestId": "req-101",
+      "supplierId": "sup-greenbox-pack",
+      "supplierName": "Rohan Kulkarni",
+      "businessName": "GreenBox Eco Packaging",
+      "supplierRating": 4.6,
+      "supplierReviewCount": 14,
+      "supplierVerified": true,
+      "supplierPhone": "+91 98440 12870",
+      "supplierAllowCalls": true,
+      "distanceKm": 10.3,
+      "amount": 20500,
+      "deliveryDays": 2,
+      "note": "180 GSM kraft outer, 5-ply burst-tested. Free flat-pack delivery within Indiranagar.",
+      "status": "pending",
+      "createdAt": "2026-12-23T07:55:16.666Z"
+    },
+    {
+      "id": "bid-202",
+      "requestId": "req-102",
+      "supplierId": "sup-surya-electrical",
+      "supplierName": "Vikram Patel",
+      "businessName": "Surya Solar & Electrical Mart",
+      "supplierRating": 4.7,
+      "supplierReviewCount": 19,
+      "supplierVerified": true,
+      "supplierPhone": "+91 97411 80932",
+      "supplierAllowCalls": true,
+      "distanceKm": 8.5,
+      "amount": 212000,
+      "deliveryDays": 4,
+      "note": "Includes 25-year panel performance warranty, BIS-certified hybrid inverter, and site inspection.",
+      "status": "pending",
+      "createdAt": "2026-12-23T02:55:16.666Z"
+    },
+    {
+      "id": "bid-203",
+      "requestId": "req-103",
+      "supplierId": "sup-kaveri-looms",
+      "supplierName": "Meenakshi Sundaram",
+      "businessName": "Kaveri Cotton & Handloom House",
+      "supplierRating": 4.9,
+      "supplierReviewCount": 27,
+      "supplierVerified": true,
+      "supplierPhone": "+91 99002 67811",
+      "supplierAllowCalls": true,
+      "distanceKm": 2.5,
+      "amount": 36800,
+      "deliveryDays": 2,
+      "note": "Pre-washed 180 GSM handloom bolts ready in Chickpet warehouse. Swatch book included.",
+      "status": "accepted",
+      "createdAt": "2026-12-15T11:55:16.666Z"
+    },
+    {
+      "id": "bid-204",
+      "requestId": "req-104",
+      "supplierId": "sup-sharma-steel",
+      "supplierName": "Rajesh Sharma",
+      "businessName": "Sharma Industrial & Plumbing",
+      "supplierRating": 4.8,
+      "supplierReviewCount": 34,
+      "supplierVerified": true,
+      "supplierPhone": "+91 98801 44512",
+      "supplierAllowCalls": true,
+      "distanceKm": 5.1,
+      "amount": 58900,
+      "deliveryDays": 1,
+      "note": "Jindal SS 304 pipes with mill test certificate and forged brass valves ready for same-day pickup.",
+      "status": "pending",
+      "createdAt": "2026-12-22T23:55:16.666Z"
+    }
+  ],
+  "conversations": [
+    {
+      "id": "conv-1",
+      "requestId": "req-101",
+      "requestTitle": "500 Corrugated Kraft Shipping Boxes (12×10×8 in)",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "buyerPhone": "+91 98450 22190",
+      "supplierId": "sup-greenbox-pack",
+      "supplierName": "Rohan Kulkarni",
+      "businessName": "GreenBox Eco Packaging",
+      "supplierPhone": "+91 98440 12870",
+      "contactShared": true,
+      "allowCalls": true,
+      "lastMessage": "We can drop off 2 sample cartons tomorrow morning before bulk dispatch.",
+      "lastMessageAt": "2026-12-23T08:55:16.666Z"
+    },
+    {
+      "id": "conv-2",
+      "requestId": "req-104",
+      "requestTitle": "SS 304 Seamless Pipes & Brass Ball Valves",
+      "buyerId": "buyer-ananya",
+      "buyerName": "Ananya Deshmukh",
+      "buyerPhone": "+91 98450 22190",
+      "supplierId": "sup-sharma-steel",
+      "supplierName": "Rajesh Sharma",
+      "businessName": "Sharma Industrial & Plumbing",
+      "supplierPhone": "+91 98801 44512",
+      "contactShared": true,
+      "allowCalls": true,
+      "lastMessage": "Counter offer shared: ₹56,500 including tempo delivery.",
+      "lastMessageAt": "2026-12-23T01:55:16.666Z"
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg-1",
+      "conversationId": "conv-1",
+      "senderId": "sup-greenbox-pack",
+      "senderName": "Rohan Kulkarni",
+      "senderRole": "supplier",
+      "text": "Hi Ananya, we reviewed your photo specs. Our 5-ply cartons pass 14 kg/cm² burst strength.",
+      "type": "text",
+      "createdAt": "2026-12-23T07:55:16.666Z"
+    },
+    {
+      "id": "msg-2",
+      "conversationId": "conv-1",
+      "senderId": "buyer-ananya",
+      "senderName": "Ananya Deshmukh",
+      "senderRole": "buyer",
+      "text": "Great! Can you share a sample box first and confirm GST invoice availability?",
+      "type": "text",
+      "createdAt": "2026-12-23T08:25:16.666Z"
+    },
+    {
+      "id": "msg-3",
+      "conversationId": "conv-1",
+      "senderId": "sup-greenbox-pack",
+      "senderName": "Rohan Kulkarni",
+      "senderRole": "supplier",
+      "text": "We can drop off 2 sample cartons tomorrow morning before bulk dispatch.",
+      "type": "text",
+      "createdAt": "2026-12-23T08:55:16.666Z"
+    },
+    {
+      "id": "msg-4",
+      "conversationId": "conv-2",
+      "senderId": "sup-sharma-steel",
+      "senderName": "Rajesh Sharma",
+      "senderRole": "supplier",
+      "text": "Counter offer shared: ₹56,500 including tempo delivery.",
+      "type": "offer",
+      "offerAmount": 56500,
+      "createdAt": "2026-12-23T01:55:16.666Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-1",
+      "requestId": "req-103",
+      "requestTitle": "Organic Indigo & Ivory Cotton Fabric (120 meters)",
+      "fromUserId": "buyer-ananya",
+      "fromUserName": "Ananya Deshmukh",
+      "fromRole": "buyer",
+      "toUserId": "sup-kaveri-looms",
+      "toUserName": "Kaveri Cotton & Handloom House",
+      "rating": 5,
+      "comment": "Exceptional weave quality and zero color bleeding after wash testing. Delivered neatly rolled within 36 hours.",
+      "verifiedPurchase": true,
+      "createdAt": "2026-12-18T11:55:16.666Z"
+    },
+    {
+      "id": "rev-2",
+      "requestId": "req-103",
+      "requestTitle": "Organic Indigo & Ivory Cotton Fabric (120 meters)",
+      "fromUserId": "sup-kaveri-looms",
+      "fromUserName": "Meenakshi Sundaram",
+      "fromRole": "supplier",
+      "toUserId": "buyer-ananya",
+      "toUserName": "Ananya Deshmukh",
+      "rating": 5,
+      "comment": "Clear fabric specifications and prompt payment on delivery. Pleasure doing local business together.",
+      "verifiedPurchase": true,
+      "createdAt": "2026-12-19T11:55:16.666Z"
+    }
+  ],
+  "notifications": [
+    {
+      "id": "not-aae28a4d",
+      "userId": "buy-5dc612ab",
+      "read": false,
+      "createdAt": "2026-12-23T14:23:04.366Z",
+      "title": "Email verified",
+      "body": "You can now post product requests and receive supplier bids.",
+      "type": "system"
+    },
+    {
+      "id": "not-8cd53389",
+      "userId": "buy-5dc612ab",
+      "read": false,
+      "createdAt": "2026-12-23T14:22:56.906Z",
+      "title": "Welcome to Vocal for Local Mart",
+      "body": "Verify your email to start posting local product requests.",
+      "type": "system"
+    },
+    {
+      "id": "not-0ed84dad",
+      "userId": "buyer-ananya",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.408Z",
+      "title": "Request broadcast to nearby suppliers",
+      "body": "\"testing product\" sent to 5 suppliers within 60 km.",
+      "type": "system",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-d257d0c1",
+      "userId": "sup-deccan-spices",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.408Z",
+      "title": "New buyer lead (4.7 km away)",
+      "body": "testing product · Budget ₹15,000–₹30,000",
+      "type": "lead",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-322a94a4",
+      "userId": "sup-greenbox-pack",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.407Z",
+      "title": "New buyer lead (10.3 km away)",
+      "body": "testing product · Budget ₹15,000–₹30,000",
+      "type": "lead",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-9d3f463b",
+      "userId": "sup-surya-electrical",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.406Z",
+      "title": "New buyer lead (8.6 km away)",
+      "body": "testing product · Budget ₹15,000–₹30,000",
+      "type": "lead",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-c655b5e2",
+      "userId": "sup-kaveri-looms",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.405Z",
+      "title": "New buyer lead (2.5 km away)",
+      "body": "testing product · Budget ₹15,000–₹30,000",
+      "type": "lead",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-12615016",
+      "userId": "sup-sharma-steel",
+      "read": false,
+      "createdAt": "2026-12-23T12:14:21.404Z",
+      "title": "New buyer lead (5.1 km away)",
+      "body": "testing product · Budget ₹15,000–₹30,000",
+      "type": "lead",
+      "linkTab": "requests",
+      "relatedId": "req-74c4f940"
+    },
+    {
+      "id": "not-1",
+      "userId": "buyer-ananya",
+      "title": "New bid on Kraft Shipping Boxes",
+      "body": "GreenBox Eco Packaging quoted ₹20,500 (10.3 km away, 2-day delivery).",
+      "type": "bid",
+      "linkTab": "requests",
+      "relatedId": "req-101",
+      "read": false,
+      "createdAt": "2026-12-23T07:55:16.666Z"
+    },
+    {
+      "id": "not-2",
+      "userId": "sup-sharma-steel",
+      "title": "New nearby buyer lead (5.1 km)",
+      "body": "SS 304 Seamless Pipes & Brass Ball Valves · Budget ₹52,000–₹68,000.",
+      "type": "lead",
+      "linkTab": "dashboard",
+      "relatedId": "req-104",
+      "read": false,
+      "createdAt": "2026-12-22T13:55:16.666Z"
+    },
+    {
+      "id": "not-3",
+      "userId": "sup-greenbox-pack",
+      "title": "Free lead limit reached (5/5 used)",
+      "body": "Upgrade to Market Plus to unlock 40 monthly leads and analytics.",
+      "type": "subscription",
+      "linkTab": "dashboard",
+      "read": false,
+      "createdAt": "2026-12-23T09:55:16.666Z"
+    }
+  ],
+  "payments": [
+    {
+      "id": "pay-1",
+      "userId": "sup-sharma-steel",
+      "orderId": "ord_seed_1001",
+      "planId": "monthly",
+      "amount": 799,
+      "currency": "INR",
+      "method": "upi",
+      "status": "paid",
+      "createdAt": "2026-12-17T11:55:16.666Z"
+    },
+    {
+      "id": "pay-2",
+      "userId": "sup-surya-electrical",
+      "orderId": "ord_seed_1002",
+      "planId": "weekly",
+      "amount": 300,
+      "currency": "INR",
+      "method": "card",
+      "status": "paid",
+      "createdAt": "2026-12-09T11:55:16.666Z"
+    }
+  ],
+  "orders": [],
+  "phoneOtpChallenges": [
+    {
+      "id": "potp-739c0fbc",
+      "phone": "+919123456789",
+      "codeHash": "008d72a31a51bb7509922d8398da5bb62d5d37518cbd69c175f71cabf66b42e7",
+      "expiresAt": "2026-12-23T14:27:35.801Z",
+      "attempts": 0,
+      "lastSentAt": "2026-12-23T14:17:35.801Z",
+      "verified": false,
+      "verificationTokenHash": null,
+      "tokenExpiresAt": null,
+      "consumed": false
+    },
+    {
+      "id": "potp-73ed8d49",
+      "phone": "+919121243921",
+      "codeHash": "fb396fad8d5447a84216347e1d7b5ef0526570d45cfa91025891a33f02a2e834",
+      "expiresAt": "2026-12-23T14:32:18.772Z",
+      "attempts": 0,
+      "lastSentAt": "2026-12-23T14:22:18.772Z",
+      "verified": true,
+      "verificationTokenHash": "b34e7278739f48cab9159fb9f6053e9dd7a155cb9314d5c6649960dfc8992743",
+      "tokenExpiresAt": "2026-12-23T14:52:20.776Z",
+      "consumed": true
+    },
+    {
+      "id": "potp-a5511f9d",
+      "phone": "+919876543210",
+      "codeHash": "00dda4c781d215faf083245c992f31245e60274e4e109b6c53511c384454bd12",
+      "expiresAt": "2026-12-23T14:34:11.302Z",
+      "attempts": 0,
+      "lastSentAt": "2026-12-23T14:24:11.302Z",
+      "verified": false,
+      "verificationTokenHash": null,
+      "tokenExpiresAt": null,
+      "consumed": false
+    }
+  ],
+  "adSessions": []
+}

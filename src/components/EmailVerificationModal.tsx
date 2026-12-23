@@ -106,10 +106,10 @@ export const EmailVerificationModal: React.FC<EmailVerificationModalProps> = ({
         {previewCode && (
           <div
             className="px-4 py-3 rounded-xl border text-xs"
-            style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-color)' }}
+            style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--accent)' }}
           >
             <div style={{ color: 'var(--text-secondary)' }}>
-              Preview verification code (SMTP not configured):
+              Verification code (no live email server connected — auto-filled below):
             </div>
             <div className="font-mono-num text-xl font-bold tracking-[0.28em] mt-1" style={{ color: 'var(--accent-text)' }}>
               {previewCode}

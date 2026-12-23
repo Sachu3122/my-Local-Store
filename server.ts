@@ -176,10 +176,22 @@ const GeoSchema = z.object({
   address: z.string().trim().max(200).optional(),
 });
 
+function extractTenDigitMobile(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 10) return digits;
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  return null;
+}
+
 const RegisterSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(150),
-  phone: z.string().trim().min(7).max(24),
+  phone: z
+    .string()
+    .trim()
+    .refine((v) => extractTenDigitMobile(v) !== null, {
+      message: 'Enter a valid 10-digit mobile number.',
+    }),
   phoneVerificationToken: z.string().trim().min(16).max(128),
   password: z.string().min(6).max(128),
   role: z.enum(['buyer', 'supplier']),
@@ -338,7 +350,7 @@ app.get('/api/suppliers', optionalAuth, (req: AuthedRequest, res: Response) => {
 
 // ---------- Phone OTP Verification ----------
 
-app.post('/api/auth/send-phone-otp', (req: Request, res: Response) => {
+app.post('/api/auth/send-phone-otp', async (req: Request, res: Response) => {
   const schema = z.object({
     phone: z.string().trim().min(7).max(24),
   });
@@ -347,13 +359,13 @@ app.post('/api/auth/send-phone-otp', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Please enter a valid mobile number.' });
     return;
   }
-  const digitsOnly = parsed.data.phone.replace(/\D/g, '');
-  if (digitsOnly.length < 10 || digitsOnly.length > 15) {
+  const tenDigits = extractTenDigitMobile(parsed.data.phone);
+  if (!tenDigits) {
     res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
     return;
   }
 
-  const normalizedPhone = normalizePhone(parsed.data.phone);
+  const normalizedPhone = normalizePhone(tenDigits);
   const db = getDb();
   const now = Date.now();
 
@@ -392,12 +404,40 @@ app.post('/api/auth/send-phone-otp', (req: Request, res: Response) => {
   });
   saveDb();
 
-  const smsConfigured = Boolean(process.env.SMS_API_KEY && process.env.SMS_SENDER_ID);
+  let deliveredViaSms = false;
+  const webhookUrl = process.env.SMS_WEBHOOK_URL?.trim();
+  const apiKey = process.env.SMS_API_KEY?.trim();
+  const senderId = process.env.SMS_SENDER_ID?.trim();
+  if (webhookUrl && apiKey && /^https?:\/\//i.test(webhookUrl)) {
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 5000);
+      const smsRes = await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          to: normalizedPhone,
+          senderId: senderId || 'VFLMRT',
+          message: `Your Vocal for Local Mart verification OTP is ${otp}. Valid for 10 minutes.`,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(t);
+      deliveredViaSms = smsRes.ok;
+    } catch {
+      deliveredViaSms = false;
+    }
+  }
+
   res.json({
     ok: true,
     normalizedPhone,
     expiresInSec: 600,
-    ...(smsConfigured ? {} : { otpPreview: otp }),
+    deliveryMode: deliveredViaSms ? 'sms' : 'preview',
+    ...(deliveredViaSms ? {} : { otpPreview: otp }),
   });
 });
 
@@ -412,7 +452,13 @@ app.post('/api/auth/verify-phone-otp', (req: Request, res: Response) => {
     return;
   }
 
-  const normalizedPhone = normalizePhone(parsed.data.phone);
+  const tenDigits = extractTenDigitMobile(parsed.data.phone);
+  if (!tenDigits) {
+    res.status(400).json({ error: 'Enter a valid 10-digit mobile number.' });
+    return;
+  }
+
+  const normalizedPhone = normalizePhone(tenDigits);
   const db = getDb();
   const challenge = db.phoneOtpChallenges.find((c) => c.phone === normalizedPhone && !c.consumed);
   if (!challenge) {
@@ -572,14 +618,14 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
     type: 'system',
   });
 
-  // In live deployments with SMTP env vars configured, email is dispatched via SMTP.
-  // In preview without SMTP configured, return previewCode so the verification flow is directly testable.
-  const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
+  // Return preview code whenever no live email delivery has been dispatched.
+  const deliveredViaEmail = false;
   res.status(201).json({
     token,
     user: sanitizeUser(newUser),
     verificationRequired: true,
-    ...(smtpConfigured ? {} : { verificationCodePreview: otp }),
+    deliveryMode: deliveredViaEmail ? 'email' : 'preview',
+    ...(deliveredViaEmail ? {} : { verificationCodePreview: otp }),
   });
 });
 
@@ -698,10 +744,11 @@ app.post('/api/auth/resend-verification', requireAuth, (req: AuthedRequest, res:
   user.verificationCodeExpiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
   user.lastVerificationPreviewCode = otp;
   saveDb();
-  const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
+  const deliveredViaEmail = false;
   res.json({
     ok: true,
-    ...(smtpConfigured ? {} : { verificationCodePreview: otp }),
+    deliveryMode: deliveredViaEmail ? 'email' : 'preview',
+    ...(deliveredViaEmail ? {} : { verificationCodePreview: otp }),
   });
 });
 
