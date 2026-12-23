@@ -1,0 +1,866 @@
+import React, { useState } from 'react';
+import {
+  X,
+  Store,
+  ShoppingBag,
+  Upload,
+  Trash2,
+  Navigation,
+  ArrowRight,
+  CheckCircle2,
+  Smartphone,
+  ShieldCheck,
+} from 'lucide-react';
+import type { GeoLocation, User, UserRole } from '../types';
+import { CATEGORIES, INDIAN_CITIES } from '../lib/themes';
+import { isPermissionDeniedError, requestCurrentLocation } from '../lib/location';
+import { apiRequest, fileToDataUrl } from '../lib/api';
+import type { TranslationDict } from '../lib/i18n';
+import { LocationPermissionModal } from './LocationPermissionModal';
+
+const BRAND_LOGO = '/assets/aistudio/image_cf8f03e6.png';
+
+interface AuthModalProps {
+  open: boolean;
+  variant?: 'modal' | 'page';
+  initialMode?: 'login' | 'register';
+  initialRole?: UserRole;
+  t: TranslationDict;
+  onClose?: () => void;
+  onSuccess: (payload: {
+    token: string;
+    user: User;
+    verificationRequired: boolean;
+    verificationCodePreview?: string;
+  }) => void;
+}
+
+export const AuthModal: React.FC<AuthModalProps> = ({
+  open,
+  variant = 'modal',
+  initialMode = 'login',
+  initialRole = 'buyer',
+  t,
+  onClose,
+  onSuccess,
+}) => {
+  const isPage = variant === 'page';
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
+  const [role, setRole] = useState<UserRole>(initialRole);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('+91 ');
+  const [password, setPassword] = useState('');
+
+  // Phone OTP verification state
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpPreview, setOtpPreview] = useState<string | null>(null);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [phoneVerifiedToken, setPhoneVerifiedToken] = useState<string | null>(null);
+  const [verifiedPhoneLabel, setVerifiedPhoneLabel] = useState<string | null>(null);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+  const [otpMessage, setOtpMessage] = useState('');
+
+  const [location, setLocation] = useState<GeoLocation>({
+    city: INDIAN_CITIES[0].city,
+    state: INDIAN_CITIES[0].state,
+    lat: INDIAN_CITIES[0].lat,
+    lng: INDIAN_CITIES[0].lng,
+  });
+  const [address, setAddress] = useState('');
+  const [locating, setLocating] = useState(false);
+  const [locNotice, setLocNotice] = useState('');
+  const [permDeniedOpen, setPermDeniedOpen] = useState(false);
+
+  // Supplier fields
+  const [businessName, setBusinessName] = useState('');
+  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [gstNumber, setGstNumber] = useState('');
+  const [description, setDescription] = useState('');
+  const [operatingRadiusKm, setOperatingRadiusKm] = useState(25);
+  const [shopImages, setShopImages] = useState<Array<{ dataUrl: string; name: string }>>([]);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const hasAutoDetectedRef = React.useRef(false);
+
+  const autoDetectLocation = React.useCallback(async (silent = false) => {
+    setLocating(true);
+    if (!silent) setLocNotice('Requesting location access...');
+    try {
+      const geo = await requestCurrentLocation();
+      setLocation(geo);
+      if (geo.address) {
+        setAddress((prev) => prev || geo.address || '');
+      }
+      setLocNotice(`Detected: ${geo.city}, ${geo.state}`);
+      setPermDeniedOpen(false);
+    } catch (err) {
+      if (isPermissionDeniedError(err)) {
+        setPermDeniedOpen(true);
+      }
+      setLocNotice(
+        err instanceof Error
+          ? err.message
+          : 'Could not detect location. Please enter your city manually.'
+      );
+    } finally {
+      setLocating(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const timer = setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [otpCooldown]);
+
+  React.useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setRole(initialRole);
+      setError('');
+    } else {
+      hasAutoDetectedRef.current = false;
+    }
+  }, [open, initialMode, initialRole]);
+
+  React.useEffect(() => {
+    if (open && mode === 'register' && !hasAutoDetectedRef.current) {
+      hasAutoDetectedRef.current = true;
+      autoDetectLocation(true);
+    }
+  }, [open, mode, autoDetectLocation]);
+
+  if (!open) return null;
+
+  const phoneDigits = phone.replace(/\D/g, '');
+  const canSendOtp = phoneDigits.length >= 10 && !otpSending && otpCooldown === 0;
+
+  const handlePhoneChange = (nextVal: string) => {
+    setPhone(nextVal);
+    if (phoneVerifiedToken || otpSent) {
+      setPhoneVerifiedToken(null);
+      setVerifiedPhoneLabel(null);
+      setOtpSent(false);
+      setOtpCode('');
+      setOtpPreview(null);
+      setOtpMessage('');
+    }
+  };
+
+  const handleSendPhoneOtp = async () => {
+    setError('');
+    setOtpMessage('');
+    if (phoneDigits.length < 10) {
+      setError('Enter a valid 10-digit mobile number to receive an OTP.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        normalizedPhone: string;
+        otpPreview?: string;
+      }>('/api/auth/send-phone-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone }),
+      });
+      setOtpSent(true);
+      setOtpCooldown(15);
+      if (res.otpPreview) {
+        setOtpPreview(res.otpPreview);
+        setOtpCode(res.otpPreview);
+        setOtpMessage(`OTP sent to ${res.normalizedPhone}.`);
+      } else {
+        setOtpPreview(null);
+        setOtpMessage(`OTP sent via SMS to ${res.normalizedPhone}.`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    setError('');
+    setOtpMessage('');
+    if (!/^\d{6}$/.test(otpCode.trim())) {
+      setError('Enter the 6-digit OTP code.');
+      return;
+    }
+    setOtpVerifying(true);
+    try {
+      const res = await apiRequest<{
+        verified: boolean;
+        normalizedPhone: string;
+        phoneVerificationToken: string;
+      }>('/api/auth/verify-phone-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone, code: otpCode.trim() }),
+      });
+      setPhoneVerifiedToken(res.phoneVerificationToken);
+      setVerifiedPhoneLabel(res.normalizedPhone);
+      setPhone(res.normalizedPhone);
+      setOtpSent(false);
+      setOtpPreview(null);
+      setOtpMessage('Mobile number verified.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid OTP code.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  };
+
+  const handleShopImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setError('');
+    try {
+      const additions: Array<{ dataUrl: string; name: string }> = [];
+      for (const file of files) {
+        if (!file.type.startsWith('image/')) {
+          setError('Please select image files (JPG, PNG, or WebP).');
+          continue;
+        }
+        if (file.size > 3.5 * 1024 * 1024) {
+          setError('Each shop image must be under 3.5 MB.');
+          continue;
+        }
+        const dataUrl = await fileToDataUrl(file);
+        additions.push({ dataUrl, name: file.name });
+      }
+      setShopImages((prev) => [...prev, ...additions].slice(0, 8));
+    } catch {
+      setError('Could not load selected image.');
+    }
+    e.target.value = '';
+  };
+
+  const handleUseLocation = () => {
+    autoDetectLocation(false);
+  };
+
+  const handleDemoLogin = async (demoRole: UserRole, supplierIndex = 0) => {
+    setLoading(true);
+    setError('');
+    try {
+      const res = await apiRequest('/api/auth/demo-login', {
+        method: 'POST',
+        body: JSON.stringify({ role: demoRole, supplierIndex }),
+      });
+      onSuccess(res);
+      onClose?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (mode === 'register' && !phoneVerifiedToken) {
+      setError('Please verify your mobile number with OTP before creating your account.');
+      return;
+    }
+
+    if (mode === 'register' && role === 'supplier' && shopImages.length < 3) {
+      setError('Please upload at least 3 images of your shop to register as a supplier.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (mode === 'login') {
+        const res = await apiRequest('/api/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+        onSuccess(res);
+        onClose?.();
+      } else {
+        const res = await apiRequest('/api/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            email,
+            phone,
+            phoneVerificationToken: phoneVerifiedToken,
+            password,
+            role,
+            location: {
+              city: location.city.trim() || 'Bengaluru',
+              state: location.state.trim() || 'Karnataka',
+              lat: location.lat,
+              lng: location.lng,
+              address,
+            },
+            ...(role === 'supplier'
+              ? {
+                  businessName,
+                  category,
+                  gstNumber,
+                  description,
+                  operatingRadiusKm,
+                  shopImages: shopImages.map((img) => img.dataUrl),
+                }
+              : {}),
+          }),
+        });
+        onSuccess(res);
+        onClose?.();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const innerCard = (
+    <div
+      className={
+        isPage
+          ? 'surface-card w-full max-w-lg mx-auto rounded-2xl shadow-lg overflow-hidden'
+          : 'surface-card w-full sm:max-w-xl max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl shadow-2xl'
+      }
+    >
+      {!isPage ? (
+        <div
+          className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 border-b"
+          style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-color)' }}
+        >
+          <div className="flex items-center gap-3.5">
+            <img
+              src={BRAND_LOGO}
+              alt="Vocal for Local Mart"
+              className="relative z-20 w-16 h-16 rounded-full object-contain bg-white p-1 border shadow-sm shrink-0 transition-transform duration-300 ease-out hover:scale-125 hover:shadow-lg cursor-pointer"
+              style={{ borderColor: 'var(--border-color)' }}
+            />
+            <div>
+              <h2 id="auth-modal-title" className="text-lg font-semibold">
+                {mode === 'login' ? t.signIn : t.createAccount}
+              </h2>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                {mode === 'login' ? 'Access your Vocal for Local Mart account' : 'Choose Buyer or Supplier to get started'}
+              </p>
+            </div>
+          </div>
+          {onClose && (
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center hover:opacity-75 transition"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="px-6 pt-7 pb-3 text-center space-y-3">
+          <div
+            className="inline-flex items-center justify-center bg-white rounded-full p-2 shadow-md border transition-transform duration-300 ease-out hover:scale-115 hover:shadow-xl cursor-pointer"
+            style={{ borderColor: 'var(--border-color)' }}
+          >
+            <img
+              src={BRAND_LOGO}
+              alt="Vocal for Local Mart"
+              className="w-36 h-36 sm:w-40 sm:h-40 object-contain"
+            />
+          </div>
+          <div>
+            <h1 id="auth-modal-title" className="text-xl font-bold tracking-tight">
+              {mode === 'login' ? t.signIn : t.createAccount}
+            </h1>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Welcome to Vocal for Local Mart · Verified local buyers & suppliers
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="p-5 sm:p-6 space-y-5">
+        {/* Segmented Login / Register switcher */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl surface-subtle">
+          <button
+            type="button"
+            onClick={() => { setMode('login'); setError(''); }}
+            className={`min-h-[40px] rounded-lg text-sm font-medium transition ${
+              mode === 'login' ? 'shadow-sm' : 'opacity-70 hover:opacity-100'
+            }`}
+            style={mode === 'login' ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+          >
+            {t.signIn}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('register'); setError(''); }}
+            className={`min-h-[40px] rounded-lg text-sm font-medium transition ${
+              mode === 'register' ? 'shadow-sm' : 'opacity-70 hover:opacity-100'
+            }`}
+            style={mode === 'register' ? { backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' } : undefined}
+          >
+            {t.createAccount}
+          </button>
+        </div>
+
+        {/* 2-option Role Selector (Buyer vs Supplier) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => setRole('buyer')}
+            className="text-left p-4 rounded-xl border transition min-h-[44px]"
+            style={{
+              borderColor: role === 'buyer' ? 'var(--accent)' : 'var(--border-color)',
+              backgroundColor: role === 'buyer' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+            }}
+          >
+            <div className="flex items-center gap-2 font-semibold text-sm">
+              <ShoppingBag className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+              <span>{t.buyerOption}</span>
+            </div>
+            <p className="text-xs mt-1.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.buyerOptionDesc}
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => setRole('supplier')}
+            className="text-left p-4 rounded-xl border transition min-h-[44px]"
+            style={{
+              borderColor: role === 'supplier' ? 'var(--accent)' : 'var(--border-color)',
+              backgroundColor: role === 'supplier' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+            }}
+          >
+            <div className="flex items-center gap-2 font-semibold text-sm">
+              <Store className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+              <span>{t.supplierOption}</span>
+            </div>
+            <p className="text-xs mt-1.5 leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {t.supplierOptionDesc}
+            </p>
+          </button>
+        </div>
+
+        {error && (
+          <div
+            className="px-4 py-3 rounded-lg text-sm border"
+            style={{ backgroundColor: 'var(--danger-soft)', borderColor: 'var(--danger)', color: 'var(--danger)' }}
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'register' && (
+            <>
+              <div>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  Full Name
+                </label>
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Priya Verma"
+                  className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+                />
+              </div>
+
+              {/* Mobile Number with OTP Validation */}
+              <div className="p-3.5 rounded-xl surface-subtle space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                    <span>Mobile Number (OTP Required)</span>
+                  </label>
+                  {phoneVerifiedToken && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--success)' }}>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Verified
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    required
+                    type="tel"
+                    inputMode="tel"
+                    disabled={Boolean(phoneVerifiedToken)}
+                    value={phone}
+                    onChange={(e) => handlePhoneChange(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm min-h-[44px] disabled:opacity-75"
+                  />
+                  {phoneVerifiedToken ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePhoneChange('+91 ')}
+                      className="min-h-[44px] px-3.5 rounded-lg border text-xs font-medium shrink-0"
+                      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-surface)' }}
+                    >
+                      Change
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSendPhoneOtp}
+                      disabled={!canSendOtp}
+                      className="btn-primary min-h-[44px] px-4 rounded-lg text-xs font-semibold shrink-0 disabled:opacity-50"
+                    >
+                      {otpSending
+                        ? 'Sending...'
+                        : otpCooldown > 0
+                        ? `Resend (${otpCooldown}s)`
+                        : otpSent
+                        ? 'Resend OTP'
+                        : 'Send OTP'}
+                    </button>
+                  )}
+                </div>
+
+                {otpSent && !phoneVerifiedToken && (
+                  <div className="space-y-2.5 pt-1">
+                    {otpPreview && (
+                      <div
+                        className="px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2"
+                        style={{ backgroundColor: 'var(--accent-soft)', borderColor: 'var(--border-color)' }}
+                      >
+                        <span style={{ color: 'var(--text-secondary)' }}>Preview SMS OTP:</span>
+                        <span className="font-mono-num text-sm font-bold tracking-[0.2em]" style={{ color: 'var(--accent-text)' }}>
+                          {otpPreview}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit OTP"
+                        className="input-field flex-1 rounded-lg px-3.5 py-2.5 text-sm font-mono-num tracking-[0.22em] text-center min-h-[44px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleVerifyPhoneOtp}
+                        disabled={otpVerifying || otpCode.length !== 6}
+                        className="min-h-[44px] px-4 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--accent)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-text)',
+                        }}
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        {otpVerifying ? 'Checking...' : 'Verify OTP'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {otpMessage && (
+                  <p
+                    className="text-[11px] font-medium"
+                    style={{ color: phoneVerifiedToken ? 'var(--success)' : 'var(--text-secondary)' }}
+                  >
+                    {phoneVerifiedToken && verifiedPhoneLabel
+                      ? `${verifiedPhoneLabel} verified via OTP.`
+                      : otpMessage}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                Email Address
+              </label>
+              <input
+                required
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@business.com"
+                className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                Password
+              </label>
+              <input
+                required
+                type="password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+              />
+            </div>
+          </div>
+
+          {mode === 'register' && (
+            <>
+              <div className="p-3.5 rounded-xl space-y-3 surface-subtle">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Auto-Detected Location</span>
+                  <button
+                    type="button"
+                    onClick={handleUseLocation}
+                    disabled={locating}
+                    className="text-xs font-medium inline-flex items-center gap-1 hover:underline"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    {locating ? 'Detecting...' : 'Detect Current Location'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                      Detected City
+                    </label>
+                    <input
+                      required
+                      value={location.city}
+                      onChange={(e) => setLocation((prev) => ({ ...prev, city: e.target.value }))}
+                      placeholder="Auto-detected city"
+                      className="input-field w-full rounded-lg px-3.5 py-2 text-sm min-h-[42px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
+                      Street / Area
+                    </label>
+                    <input
+                      value={address}
+                      onChange={(e) => setAddress(e.target.value)}
+                      placeholder="Industrial Area / Market"
+                      className="input-field w-full rounded-lg px-3.5 py-2 text-sm min-h-[42px]"
+                    />
+                  </div>
+                </div>
+                {locNotice && (
+                  <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                    {locNotice}
+                  </p>
+                )}
+              </div>
+
+              {role === 'supplier' && (
+                <div className="pt-3 border-t space-y-4" style={{ borderColor: 'var(--border-color)' }}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                        Business / Shop Name
+                      </label>
+                      <input
+                        required
+                        value={businessName}
+                        onChange={(e) => setBusinessName(e.target.value)}
+                        placeholder="Patel Hardware & Tools"
+                        className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                        Primary Category
+                      </label>
+                      <select
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        className="input-field w-full rounded-lg px-3 py-2.5 text-sm min-h-[44px]"
+                      >
+                        {CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                        GST Number (optional)
+                      </label>
+                      <input
+                        value={gstNumber}
+                        onChange={(e) => setGstNumber(e.target.value)}
+                        placeholder="29ABCDE1234F1Z5"
+                        className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                        {t.operatingRadius}: <span className="font-mono-num">{operatingRadiusKm} km</span>
+                      </label>
+                      <input
+                        type="range"
+                        min={5}
+                        max={250}
+                        step={5}
+                        value={operatingRadiusKm}
+                        onChange={(e) => setOperatingRadiusKm(Number(e.target.value))}
+                        className="w-full mt-2 accent-current"
+                        style={{ color: 'var(--accent)' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                      Business Description
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                      placeholder="Describe your products, wholesale MOQ, and delivery strengths..."
+                      className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  {/* Mandatory Minimum 3 Shop Images Upload */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                        {t.shopImagesMin}
+                      </label>
+                      <span
+                        className="text-xs font-mono-num font-medium"
+                        style={{ color: shopImages.length >= 3 ? 'var(--success)' : 'var(--warning)' }}
+                      >
+                        {shopImages.length} / 3 minimum
+                      </span>
+                    </div>
+
+                    <label
+                      className="flex flex-col items-center justify-center border-2 border-dashed rounded-xl py-4 px-4 cursor-pointer transition hover:opacity-90"
+                      style={{ borderColor: shopImages.length >= 3 ? 'var(--success)' : 'var(--border-strong)', backgroundColor: 'var(--bg-subtle)' }}
+                    >
+                      <Upload className="w-5 h-5 mb-1.5" style={{ color: 'var(--accent-text)' }} />
+                      <span className="text-xs font-medium">Upload storefront, inventory & counter photos</span>
+                      <span className="text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        JPG, PNG, or WebP · Max 3.5 MB each
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                        onChange={handleShopImageSelect}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {shopImages.length > 0 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mt-3">
+                        {shopImages.map((img, i) => (
+                          <div key={i} className="relative aspect-[4/3] rounded-lg overflow-hidden border" style={{ borderColor: 'var(--border-color)' }}>
+                            <img src={img.dataUrl} alt={img.name} className="w-full h-full object-cover" />
+                            <button
+                              type="button"
+                              onClick={() => setShopImages((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label="Remove image"
+                              className="absolute top-1 right-1 p-1 rounded-md bg-black/70 text-white hover:bg-black"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading || (mode === 'register' && !phoneVerifiedToken)}
+            className="btn-primary w-full min-h-[46px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
+          >
+            <span>{loading ? 'Please wait...' : mode === 'login' ? t.signIn : t.createAccount}</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </form>
+
+        {/* Convenient Demo Accounts for Instant Exploration */}
+        <div className="pt-4 border-t" style={{ borderColor: 'var(--border-color)' }}>
+          <p className="text-xs font-medium mb-2.5" style={{ color: 'var(--text-muted)' }}>
+            Quick preview sign-in (no password needed)
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleDemoLogin('buyer')}
+              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+            >
+              <div className="font-semibold">Demo Buyer</div>
+              <div className="opacity-70">Ananya Deshmukh</div>
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleDemoLogin('supplier', 0)}
+              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+            >
+              <div className="font-semibold">Pro Supplier</div>
+              <div className="opacity-70">Sharma Industrial</div>
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleDemoLogin('supplier', 1)}
+              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+            >
+              <div className="font-semibold">Free Trial Shop</div>
+              <div className="opacity-70">Kaveri (3/5 leads)</div>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {isPage ? (
+        innerCard
+      ) : (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-sm sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="auth-modal-title"
+        >
+          {innerCard}
+        </div>
+      )}
+
+      <LocationPermissionModal
+        open={permDeniedOpen}
+        retrying={locating}
+        onRetry={() => autoDetectLocation(false)}
+        onClose={() => setPermDeniedOpen(false)}
+      />
+    </>
+  );
+};

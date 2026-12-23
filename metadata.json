@@ -1,0 +1,6 @@
+{
+  "name": "Vocal for Local Mart",
+  "description": "Hyperlocal marketplace connecting buyers with verified nearby suppliers through competitive bidding, real-time chat, radius matching, and vendor subscriptions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

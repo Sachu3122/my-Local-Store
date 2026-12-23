@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Vocal for Local Mart">
+  <rect width="512" height="512" rx="112" fill="#C2610C" />
+  <path d="M128 208h256l-24 176a24 24 0 0 1-24 20H176a24 24 0 0 1-24-20l-24-176Z" fill="#FFF7ED" />
+  <path d="M188 208v-36a68 68 0 0 1 136 0v36" fill="none" stroke="#FFF7ED" stroke-width="28" stroke-linecap="round" />
+  <circle cx="256" cy="296" r="34" fill="#C2610C" />
+  <path d="M256 262v68M222 296h68" stroke="#FFF7ED" stroke-width="10" stroke-linecap="round" />
+</svg>
