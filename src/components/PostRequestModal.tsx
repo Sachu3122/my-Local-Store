@@ -12,9 +12,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import type { MediaAttachment, ProductRequest, User } from '../types';
-import { CATEGORIES } from '../lib/themes';
+import { CATEGORIES, RIDE_CATEGORIES } from '../lib/themes';
 import { isPermissionDeniedError, requestCurrentLocation, reverseGeocodeCoords } from '../lib/location';
 import { apiRequest, fileToDataUrl } from '../lib/api';
+import { requestMobileNotificationPermission, showMobileNotification } from '../lib/notifications';
 import type { TranslationDict } from '../lib/i18n';
 import { LocationMapPicker } from './LocationMapPicker';
 import { LocationPermissionModal } from './LocationPermissionModal';
@@ -23,6 +24,8 @@ import { RewardAdModal } from './RewardAdModal';
 interface PostRequestModalProps {
   open: boolean;
   user: User;
+  categories?: string[];
+  requireVideoAdApproval?: boolean;
   t: TranslationDict;
   onClose: () => void;
   onCreated: (request: ProductRequest, notifiedSuppliers: number) => void;
@@ -31,6 +34,8 @@ interface PostRequestModalProps {
 export const PostRequestModal: React.FC<PostRequestModalProps> = ({
   open,
   user,
+  categories = CATEGORIES,
+  requireVideoAdApproval = true,
   t,
   onClose,
   onCreated,
@@ -39,6 +44,12 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
   const [category, setCategory] = useState('Others');
   const [description, setDescription] = useState('');
   const [quantity, setQuantity] = useState('');
+  // Optional Cab / Vacant Car / Co-Passenger Ride fields
+  const [rideFrom, setRideFrom] = useState('');
+  const [rideTo, setRideTo] = useState('');
+  const [rideDateTime, setRideDateTime] = useState('');
+  const [rideSeats, setRideSeats] = useState('');
+  const [rideVehicle, setRideVehicle] = useState('');
   const [rangeKm, setRangeKm] = useState(25);
   const [city, setCity] = useState(user.location.city || 'Bengaluru');
   const [stateName, setStateName] = useState(user.location.state || 'Karnataka');
@@ -168,21 +179,36 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (videos.length > 0 && !videoAdToken) {
+    if (requireVideoAdApproval && videos.length > 0 && !videoAdToken) {
       setShowAdModal(true);
       return;
     }
     const resolvedCity = city.trim() || user.location.city || 'Bengaluru';
     const resolvedState = stateName.trim() || user.location.state || 'Karnataka';
+    // Append structured ride/vacant-car details when a cab/co-passenger category is chosen
+    const rideLines: string[] = [];
+    if (RIDE_CATEGORIES.has(category)) {
+      if (rideFrom.trim() || rideTo.trim()) {
+        rideLines.push(`Route: ${rideFrom.trim() || 'Pickup TBD'} → ${rideTo.trim() || 'Drop TBD'}`);
+      }
+      if (rideDateTime.trim()) rideLines.push(`Departure: ${rideDateTime.replace('T', ' ')}`);
+      if (rideSeats.trim()) rideLines.push(`Vacant Seats: ${rideSeats.trim()}`);
+      if (rideVehicle.trim()) rideLines.push(`Vehicle: ${rideVehicle.trim()}`);
+    }
+    const fullDescription = [description.trim(), rideLines.join(' | ')].filter(Boolean).join('\n');
+
     setLoading(true);
     try {
+      // Request mobile OS notification permission when posting so the user receives instant bid alerts
+      await requestMobileNotificationPermission();
+
       const res = await apiRequest<{ request: ProductRequest; notifiedSuppliers: number }>('/api/requests', {
         method: 'POST',
         body: JSON.stringify({
           title,
           category: category || 'Others',
-          description: description.trim(),
-          quantity: quantity.trim(),
+          description: fullDescription,
+          quantity: quantity.trim() || (rideSeats.trim() ? `${rideSeats.trim()} seat(s)` : ''),
           rangeKm,
           location: {
             city: resolvedCity,
@@ -197,10 +223,21 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
           ...(videoAdToken ? { videoAdToken } : {}),
         }),
       });
+      await showMobileNotification({
+        title: 'Request posted & broadcast',
+        body: `"${res.request.title}" sent to ${res.notifiedSuppliers} nearby supplier${res.notifiedSuppliers === 1 ? '' : 's'}.`,
+        linkTab: 'requests',
+        relatedId: res.request.id,
+      });
       setTitle('');
       setCategory('Others');
       setDescription('');
       setQuantity('');
+      setRideFrom('');
+      setRideTo('');
+      setRideDateTime('');
+      setRideSeats('');
+      setRideVehicle('');
       setPhotos([]);
       setVideos([]);
       setVideoAdToken(null);
@@ -273,7 +310,7 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
                 onChange={(e) => setCategory(e.target.value)}
                 className="input-field w-full rounded-lg px-3 py-2.5 text-sm min-h-[44px]"
               >
-                {CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>
@@ -290,6 +327,53 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
               />
             </div>
           </div>
+
+          {/* Dedicated optional fields for Cabs / Car Taxi / Vacant Car Co-Passenger Rides */}
+          {RIDE_CATEGORIES.has(category) && (
+            <div className="p-4 rounded-xl surface-subtle space-y-3 border" style={{ borderColor: 'var(--accent)' }}>
+              <div className="text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+                Trip / Vacant Car Co-Passenger Details (optional)
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  value={rideFrom}
+                  onChange={(e) => setRideFrom(e.target.value)}
+                  placeholder="From / Pickup Location"
+                  className="input-field w-full rounded-lg px-3 py-2 text-sm min-h-[40px]"
+                />
+                <input
+                  value={rideTo}
+                  onChange={(e) => setRideTo(e.target.value)}
+                  placeholder="To / Drop Destination"
+                  className="input-field w-full rounded-lg px-3 py-2 text-sm min-h-[40px]"
+                />
+                <input
+                  type="datetime-local"
+                  value={rideDateTime}
+                  onChange={(e) => setRideDateTime(e.target.value)}
+                  aria-label="Departure date and time"
+                  className="input-field w-full rounded-lg px-3 py-2 text-sm min-h-[40px]"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={rideSeats}
+                    onChange={(e) => setRideSeats(e.target.value)}
+                    placeholder="Seats"
+                    className="input-field w-full rounded-lg px-3 py-2 text-sm min-h-[40px]"
+                  />
+                  <input
+                    value={rideVehicle}
+                    onChange={(e) => setRideVehicle(e.target.value)}
+                    placeholder="Car / SUV / Cab"
+                    className="input-field w-full rounded-lg px-3 py-2 text-sm min-h-[40px]"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
@@ -494,7 +578,7 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
                 </div>
 
                 {/* Video Posting Ad Approval Banner */}
-                {videoAdToken ? (
+                {requireVideoAdApproval && (videoAdToken ? (
                   <div
                     className="p-3.5 rounded-xl border flex items-center gap-2.5 text-xs font-medium"
                     style={{ backgroundColor: 'var(--success-soft)', borderColor: 'var(--success)', color: 'var(--success)' }}
@@ -520,7 +604,7 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
                       Watch Ad to Approve
                     </button>
                   </div>
-                )}
+                ))}
               </div>
             )}
           </div>

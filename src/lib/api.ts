@@ -23,6 +23,7 @@ export async function apiRequest<T = any>(
 ): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Requested-With': 'VocalForLocalMart',
     ...(options.headers as Record<string, string>),
   };
 
@@ -33,6 +34,7 @@ export async function apiRequest<T = any>(
   const res = await fetch(path, {
     ...options,
     headers,
+    credentials: 'include',
   });
 
   const isJson = res.headers.get('content-type')?.includes('application/json');
@@ -56,11 +58,16 @@ export async function fileToDataUrl(file: File): Promise<string> {
 }
 
 export async function downloadVendorCsv(): Promise<void> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'VocalForLocalMart',
+  };
   if (authToken) {
     headers.Authorization = `Bearer ${authToken}`;
   }
-  const res = await fetch('/api/vendor/export-csv', { headers });
+  const res = await fetch('/api/vendor/export-csv', {
+    headers,
+    credentials: 'include',
+  });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: 'Export failed' }));
     throw new ApiError(err.error || 'Export failed', res.status);

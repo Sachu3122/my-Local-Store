@@ -323,6 +323,11 @@
       "tokenHash": "c2dba553545dbf3177af750afc50412aab151471b6ccc0c67aa6e6c99868adeb",
       "userId": "buy-5dc612ab",
       "expiresAt": "2026-12-30T14:22:56.905Z"
+    },
+    {
+      "tokenHash": "022e46ad0c20f02998fa8dc751131b400d0362900bbbb6bf62ea1e50a94bb8b2",
+      "userId": "buyer-ananya",
+      "expiresAt": "2027-01-25T03:12:50.630Z"
     }
   ],
   "requests": [
@@ -881,5 +886,67 @@
       "consumed": false
     }
   ],
-  "adSessions": []
+  "adSessions": [],
+  "siteConfig": {
+    "siteName": "Vocal for Local Mart",
+    "maintenanceMode": false,
+    "maintenanceMessage": "We are performing scheduled maintenance to improve Vocal for Local Mart. Please check back shortly.",
+    "registrationsOpen": true,
+    "allowGuestBrowsing": true,
+    "requireVideoAdApproval": true,
+    "requirePhoneOtp": true,
+    "defaultFreeLeadLimit": 5,
+    "announcementEnabled": false,
+    "announcementText": "",
+    "categories": [
+      "Others",
+      "Cabs / Car Taxi",
+      "Vacant Car / Co-Passenger Ride",
+      "Auto Rickshaw & Bike Taxi",
+      "Tempo, Goods Carrier & Logistics",
+      "Bus, Van & Tempo Traveller Rental",
+      "Packers & Movers",
+      "Car / Bike Rental & Self-Drive",
+      "EV Charging & Auto Repair / Garage",
+      "Stationery & Office Supplies",
+      "Books, Education & Printing",
+      "Electronics & Mobile Accessories",
+      "Computers, Laptops & IT Hardware",
+      "Home Appliances & Kitchen",
+      "Grocery, Kirana & Daily Needs",
+      "Fruits, Vegetables & Dairy",
+      "Fashion, Apparel & Footwear",
+      "Jewellery, Watches & Eyewear",
+      "Beauty, Cosmetics & Personal Care",
+      "Baby Care, Kids & Toys",
+      "Sports, Fitness & Outdoor",
+      "Gifts, Crafts & Party Supplies",
+      "Pet Food & Supplies",
+      "Pharmacy, Health & Medical Supplies",
+      "Furniture & Home Decor",
+      "Luggage, Bags & Travel Gear",
+      "Automobile Parts & Accessories",
+      "Industrial Hardware",
+      "Textiles & Handloom",
+      "Solar & Electrical",
+      "Packaging & Paper",
+      "Agro & Spices",
+      "Construction Material",
+      "Furniture & Timber",
+      "Machinery & Tools",
+      "Real Estate & Rentals",
+      "Home Services (Plumber, Electrician, AC)",
+      "Catering, Food & Bakery",
+      "Events, Photography & Decor",
+      "Hotels, Homestays & PG",
+      "Digital Services, Web & Marketing"
+    ],
+    "updatedAt": "2026-12-26T03:10:05.590Z"
+  },
+  "adminConfig": {
+    "adminEmail": "a.one.portablecabin@gmail.com",
+    "passwordHash": null,
+    "claimedAt": null
+  },
+  "auditLogs": []
 }

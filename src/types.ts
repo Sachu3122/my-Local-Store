@@ -49,12 +49,56 @@ export interface User {
   email: string;
   phone: string;
   role: UserRole;
+  isAdmin?: boolean;
+  suspended?: boolean;
+  suspendedReason?: string;
   emailVerified: boolean;
   phoneVerified?: boolean;
   location: GeoLocation;
   notificationPrefs: NotificationPrefs;
   supplierProfile?: SupplierProfile;
   createdAt: string;
+}
+
+export interface SiteConfig {
+  siteName: string;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  registrationsOpen: boolean;
+  allowGuestBrowsing: boolean;
+  requireVideoAdApproval: boolean;
+  requirePhoneOtp: boolean;
+  defaultFreeLeadLimit: number;
+  announcementEnabled: boolean;
+  announcementText: string;
+  categories: string[];
+  updatedAt: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorId: string;
+  actorEmail: string;
+  action: string;
+  target?: string;
+  details?: string;
+  createdAt: string;
+}
+
+export interface AdminOverviewStats {
+  totalUsers: number;
+  totalBuyers: number;
+  totalSuppliers: number;
+  verifiedSuppliers: number;
+  suspendedUsers: number;
+  adminUsers: number;
+  totalRequests: number;
+  openRequests: number;
+  boughtRequests: number;
+  totalBids: number;
+  activePaidSubscriptions: number;
+  totalRevenue: number;
+  totalNotifications: number;
 }
 
 export interface MediaAttachment {

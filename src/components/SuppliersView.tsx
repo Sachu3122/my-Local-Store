@@ -7,12 +7,14 @@ import type { TranslationDict } from '../lib/i18n';
 
 interface SuppliersViewProps {
   user: User | null;
+  categories?: string[];
   t: TranslationDict;
   onPostRequestToSupplier?: (category: string) => void;
 }
 
 export const SuppliersView: React.FC<SuppliersViewProps> = ({
   user,
+  categories = CATEGORIES,
   t,
   onPostRequestToSupplier,
 }) => {
@@ -89,7 +91,7 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
             className="input-field rounded-xl px-3 py-2.5 text-sm min-h-[42px]"
           >
             <option value="all">{t.allCategories}</option>
-            {CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>

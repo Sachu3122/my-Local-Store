@@ -24,6 +24,8 @@ import {
   X,
   ArrowRight,
   Star,
+  AlertTriangle,
+  Megaphone,
 } from 'lucide-react';
 import type {
   ChatMessage,
@@ -31,13 +33,15 @@ import type {
   NotificationItem,
   ProductRequest,
   PublicSupplier,
+  SiteConfig,
   ThemeId,
   User,
   UserRole,
 } from './types';
 import { TRANSLATIONS } from './lib/i18n';
 import { CATEGORIES, LANGUAGES, formatBudgetRange, normalizeThemeId, timeAgo } from './lib/themes';
-import { apiRequest, getAuthToken, setAuthToken } from './lib/api';
+import { apiRequest, setAuthToken } from './lib/api';
+import { showMobileNotification } from './lib/notifications';
 import { useOnlineStatus } from './hooks/usePWAInstall';
 import { AuthModal } from './components/AuthModal';
 import { EmailVerificationModal } from './components/EmailVerificationModal';
@@ -49,8 +53,9 @@ import { MessagesView } from './components/MessagesView';
 import { SettingsView } from './components/SettingsView';
 import { WelcomeSplash } from './components/WelcomeSplash';
 import { DownloadAppSection } from './components/DownloadAppSection';
+import { AdminDashboard } from './components/AdminDashboard';
 
-type TabId = 'home' | 'requests' | 'suppliers' | 'dashboard' | 'messages' | 'settings';
+type TabId = 'home' | 'requests' | 'suppliers' | 'dashboard' | 'messages' | 'settings' | 'admin';
 
 const HERO_IMG = '/src/assets/images/hero_local_marketplace_1798026562812.jpg';
 const BRAND_LOGO = '/assets/aistudio/image_cf8f03e6.png';
@@ -95,6 +100,8 @@ export default function App() {
   // Navigation & Auth
   const [tab, setTab] = useState<TabId>('home');
   const [user, setUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+  const [siteConfig, setSiteConfig] = useState<SiteConfig | null>(null);
   const [isMobileApp, setIsMobileApp] = useState<boolean>(() => detectMobileApp());
   const [showWelcome, setShowWelcome] = useState<boolean>(() => {
     try {
@@ -121,6 +128,54 @@ export default function App() {
     mq.addEventListener?.('change', update);
     return () => mq.removeEventListener?.('change', update);
   }, []);
+  // Restore persistent HttpOnly cookie session & site configuration on load/reload
+  useEffect(() => {
+    let active = true;
+    const bootstrap = async () => {
+      try {
+        const [cfgRes, meRes] = await Promise.allSettled([
+          apiRequest<{ siteConfig: SiteConfig }>('/api/site-config'),
+          apiRequest<{ user: User; verificationRequired: boolean }>('/api/auth/me'),
+        ]);
+        if (!active) return;
+        if (cfgRes.status === 'fulfilled' && cfgRes.value?.siteConfig) {
+          setSiteConfig(cfgRes.value.siteConfig);
+        }
+        if (meRes.status === 'fulfilled' && meRes.value?.user) {
+          setUser(meRes.value.user);
+        }
+      } finally {
+        if (active) setAuthChecking(false);
+      }
+    };
+    bootstrap();
+
+    // Support notification deep-links via URL params or Service Worker postMessage
+    const params = new URLSearchParams(window.location.search);
+    const paramTab = params.get('tab') as TabId | null;
+    const paramId = params.get('id');
+    if (paramTab && ['home', 'requests', 'suppliers', 'dashboard', 'messages', 'settings', 'admin'].includes(paramTab)) {
+      setTab(paramTab);
+      if (paramTab === 'requests' && paramId) setSelectedRequestId(paramId);
+      if (paramTab === 'messages' && paramId) setActiveConversationId(paramId);
+    }
+
+    const onSwMessage = (ev: MessageEvent) => {
+      if (ev.data?.type === 'vfl-notification-click' && ev.data?.data) {
+        const { linkTab, relatedId } = ev.data.data as { linkTab?: TabId; relatedId?: string };
+        if (linkTab) setTab(linkTab);
+        if (linkTab === 'requests' && relatedId) setSelectedRequestId(relatedId);
+        if (linkTab === 'messages' && relatedId) setActiveConversationId(relatedId);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+
+    return () => {
+      active = false;
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+
   const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
   const [authInitialRole, setAuthInitialRole] = useState<UserRole>('buyer');
   const [verifyPreviewCode, setVerifyPreviewCode] = useState<string | null>(null);
@@ -198,9 +253,9 @@ export default function App() {
       .catch(() => setFeaturedSuppliers([]));
   }, []);
 
-  // Load Notifications & Subscribe to SSE Stream when Signed In
+  // Load Notifications & Subscribe to SSE Stream when Signed In (works with both cookie & bearer auth)
   const loadNotifications = React.useCallback(async () => {
-    if (!user || !getAuthToken()) return;
+    if (!user) return;
     try {
       const res = await apiRequest<{ notifications: NotificationItem[]; unreadCount: number }>('/api/notifications');
       setNotifications(res.notifications);
@@ -211,7 +266,7 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
-    if (!user || !getAuthToken()) return;
+    if (!user) return;
     loadNotifications();
 
     let es: EventSource | null = null;
@@ -227,9 +282,12 @@ export default function App() {
             setNotifications((prev) => [item, ...prev.slice(0, 49)]);
             setUnreadCount((c) => c + 1);
             showToast(item.title, item.body);
-            if ('Notification' in window && Notification.permission === 'granted') {
-              new Notification(item.title, { body: item.body, icon: '/pwa-192x192.png' });
-            }
+            showMobileNotification({
+              title: item.title,
+              body: item.body,
+              linkTab: item.linkTab,
+              relatedId: item.relatedId,
+            });
           } catch {
             // ignore malformed event
           }
@@ -372,7 +430,59 @@ export default function App() {
     { id: 'settings', label: t.navSettings, Icon: SettingsIcon },
   ];
 
-  if (!user && isMobileApp) {
+  const activeCategories =
+    siteConfig?.categories && siteConfig.categories.length > 0 ? siteConfig.categories : CATEGORIES;
+
+  if (authChecking) {
+    return (
+      <div
+        className="min-h-dvh flex flex-col items-center justify-center gap-3 px-6"
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+      >
+        <img
+          src={BRAND_LOGO}
+          alt="Vocal for Local Mart"
+          className="w-24 h-24 rounded-full object-contain bg-white p-1.5 border shadow-md"
+          style={{ borderColor: 'var(--border-color)' }}
+        />
+        <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+          Restoring your session...
+        </p>
+      </div>
+    );
+  }
+
+  // Site Maintenance Gate (Admins can still access / sign in to disable maintenance)
+  if (siteConfig?.maintenanceMode && !user?.isAdmin && tab !== 'admin') {
+    return (
+      <div
+        className="min-h-dvh flex flex-col items-center justify-center p-6 text-center gap-5"
+        style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+      >
+        <div className="surface-card rounded-2xl max-w-md w-full p-8 space-y-4 shadow-lg">
+          <div
+            className="w-12 h-12 mx-auto rounded-2xl flex items-center justify-center"
+            style={{ backgroundColor: 'var(--warning-soft)', color: 'var(--warning)' }}
+          >
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <h1 className="text-xl font-bold">Under Maintenance</h1>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+            {siteConfig.maintenanceMessage || 'We are performing scheduled maintenance. Please check back shortly.'}
+          </p>
+          <button
+            onClick={() => setTab('admin')}
+            className="min-h-[40px] px-4 rounded-xl border text-xs font-semibold hover:opacity-85 transition"
+            style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+          >
+            Administrator Sign In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user && (isMobileApp || siteConfig?.allowGuestBrowsing === false) && tab !== 'admin') {
     return (
       <div
         className="min-h-dvh flex flex-col px-4 py-5 pb-10"
@@ -409,9 +519,18 @@ export default function App() {
             variant="page"
             initialMode={authInitialMode}
             initialRole={authInitialRole}
+            categories={activeCategories}
+            requirePhoneOtp={siteConfig?.requirePhoneOtp ?? true}
             t={t}
             onSuccess={handleAuthSuccess}
           />
+          <button
+            onClick={() => setTab('admin')}
+            className="text-xs font-medium underline opacity-75 hover:opacity-100"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            Site Administrator Panel
+          </button>
           <div className="w-full max-w-lg mx-auto">
             <DownloadAppSection compact />
           </div>
@@ -626,6 +745,21 @@ export default function App() {
               </div>
             )}
 
+            <button
+              onClick={() => setTab('admin')}
+              title="Admin Control Panel"
+              aria-label="Admin Control Panel"
+              className="min-h-[34px] px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-80 transition"
+              style={{
+                borderColor: tab === 'admin' ? 'var(--accent)' : 'var(--border-color)',
+                backgroundColor: tab === 'admin' ? 'var(--accent-soft)' : 'var(--bg-surface)',
+                color: tab === 'admin' ? 'var(--accent-text)' : 'var(--text-primary)',
+              }}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Admin</span>
+            </button>
+
             {user && (
               <button
                 onClick={handleLogout}
@@ -639,6 +773,17 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Admin Site-Wide Announcement Banner */}
+        {siteConfig?.announcementEnabled && siteConfig.announcementText.trim() && (
+          <div
+            className="surface-card rounded-xl px-4 py-2.5 flex items-center gap-2.5 text-xs font-medium border"
+            style={{ borderColor: 'var(--accent)', backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+          >
+            <Megaphone className="w-4 h-4 shrink-0" />
+            <span>{siteConfig.announcementText}</span>
+          </div>
+        )}
 
         {/* Unverified Email Reminder */}
         {user && !user.emailVerified && !showVerifyModal && (
@@ -881,7 +1026,7 @@ export default function App() {
                 className="input-field rounded-xl px-3 py-2.5 text-sm min-h-[42px]"
               >
                 <option value="all">{t.allCategories}</option>
-                {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                {activeCategories.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
               {user && (
                 <div className="inline-flex p-1 rounded-xl surface-subtle shrink-0">
@@ -989,6 +1134,7 @@ export default function App() {
         {tab === 'suppliers' && (
           <SuppliersView
             user={user}
+            categories={activeCategories}
             t={t}
             onPostRequestToSupplier={() => {
               if (!user) openAuth('login', 'buyer');
@@ -1047,6 +1193,7 @@ export default function App() {
         {tab === 'settings' && (
           <SettingsView
             user={user}
+            categories={activeCategories}
             darkMode={darkMode}
             theme={theme}
             language={language}
@@ -1055,6 +1202,17 @@ export default function App() {
             onSelectTheme={setTheme}
             onSelectLanguage={setLanguage}
             onUserUpdate={setUser}
+            onOpenAdmin={() => setTab('admin')}
+            onToast={showToast}
+          />
+        )}
+
+        {/* VIEW 7: ADMIN CONTROL PANEL */}
+        {tab === 'admin' && (
+          <AdminDashboard
+            user={user}
+            onUserUpdate={setUser}
+            onSiteConfigUpdate={setSiteConfig}
             onToast={showToast}
           />
         )}
@@ -1121,6 +1279,8 @@ export default function App() {
         open={authModalOpen}
         initialMode={authInitialMode}
         initialRole={authInitialRole}
+        categories={activeCategories}
+        requirePhoneOtp={siteConfig?.requirePhoneOtp ?? true}
         t={t}
         onClose={() => setAuthModalOpen(false)}
         onSuccess={handleAuthSuccess}
@@ -1146,6 +1306,8 @@ export default function App() {
         <PostRequestModal
           open={postModalOpen}
           user={user}
+          categories={activeCategories}
+          requireVideoAdApproval={siteConfig?.requireVideoAdApproval ?? true}
           t={t}
           onClose={() => setPostModalOpen(false)}
           onCreated={(req, notified) => {

@@ -25,6 +25,8 @@ interface AuthModalProps {
   variant?: 'modal' | 'page';
   initialMode?: 'login' | 'register';
   initialRole?: UserRole;
+  categories?: string[];
+  requirePhoneOtp?: boolean;
   t: TranslationDict;
   onClose?: () => void;
   onSuccess: (payload: {
@@ -40,6 +42,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   variant = 'modal',
   initialMode = 'login',
   initialRole = 'buyer',
+  categories = CATEGORIES,
+  requirePhoneOtp = true,
   t,
   onClose,
   onSuccess,
@@ -51,6 +55,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [email, setEmail] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
 
   // Phone OTP verification state
   const [otpSent, setOtpSent] = useState(false);
@@ -274,11 +279,29 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const saveToPasswordManager = async (userEmail: string, userPassword: string, displayName?: string) => {
+    try {
+      const w = window as unknown as {
+        PasswordCredential?: new (data: { id: string; password: string; name?: string }) => Credential;
+      };
+      if (rememberMe && w.PasswordCredential && navigator.credentials?.store) {
+        const cred = new w.PasswordCredential({
+          id: userEmail,
+          password: userPassword,
+          name: displayName || userEmail,
+        });
+        await navigator.credentials.store(cred);
+      }
+    } catch {
+      // Optional browser password manager prompt
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    if (mode === 'register' && !phoneVerifiedToken) {
+    if (mode === 'register' && requirePhoneOtp && !phoneVerifiedToken) {
       setError('Please verify your mobile number with OTP before creating your account.');
       return;
     }
@@ -293,8 +316,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (mode === 'login') {
         const res = await apiRequest('/api/auth/login', {
           method: 'POST',
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, rememberMe }),
         });
+        await saveToPasswordManager(email, password, res.user?.name);
         onSuccess(res);
         onClose?.();
       } else {
@@ -304,9 +328,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             name,
             email,
             phone: fullPhone,
-            phoneVerificationToken: phoneVerifiedToken,
+            ...(phoneVerifiedToken ? { phoneVerificationToken: phoneVerifiedToken } : {}),
             password,
             role,
+            rememberMe,
             location: {
               city: location.city.trim() || 'Bengaluru',
               state: location.state.trim() || 'Karnataka',
@@ -326,6 +351,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               : {}),
           }),
         });
+        await saveToPasswordManager(email, password, name);
         onSuccess(res);
         onClose?.();
       }
@@ -470,7 +496,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} method="post" autoComplete="on" className="space-y-4">
           {mode === 'register' && (
             <>
               <div>
@@ -621,12 +647,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor="auth-email" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Email Address
               </label>
               <input
+                id="auth-email"
+                name="email"
                 required
                 type="email"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@business.com"
@@ -634,12 +663,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor="auth-password" className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                 Password
               </label>
               <input
+                id="auth-password"
+                name="password"
                 required
                 type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -648,6 +680,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               />
             </div>
           </div>
+
+          <label className="flex items-center gap-2 text-xs cursor-pointer select-none" style={{ color: 'var(--text-secondary)' }}>
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="w-4 h-4 rounded accent-current"
+              style={{ color: 'var(--accent)' }}
+            />
+            <span>Remember me &amp; stay logged in on this device (30 days)</span>
+          </label>
 
           {mode === 'register' && (
             <>
@@ -721,7 +764,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         onChange={(e) => setCategory(e.target.value)}
                         className="input-field w-full rounded-lg px-3 py-2.5 text-sm min-h-[44px]"
                       >
-                        {CATEGORIES.map((c) => (
+                        {categories.map((c) => (
                           <option key={c} value={c}>{c}</option>
                         ))}
                       </select>
@@ -825,7 +868,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </>
           )}
 
-          {mode === 'register' && !phoneVerifiedToken && (
+          {mode === 'register' && requirePhoneOtp && !phoneVerifiedToken && (
             <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
               Tap <strong>Send OTP</strong> and <strong>Verify OTP</strong> above to enable account creation.
             </p>
@@ -833,7 +876,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <button
             type="submit"
-            disabled={loading || (mode === 'register' && !phoneVerifiedToken)}
+            disabled={loading || (mode === 'register' && requirePhoneOtp && !phoneVerifiedToken)}
             className="btn-primary w-full min-h-[46px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <span>{loading ? 'Please wait...' : mode === 'login' ? t.signIn : t.createAccount}</span>

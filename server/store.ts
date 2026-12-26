@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  AuditLogEntry,
   Bid,
   ChatMessage,
   Conversation,
@@ -11,6 +12,7 @@ import type {
   PaymentRecord,
   ProductRequest,
   Review,
+  SiteConfig,
   SubscriptionPlan,
   SubscriptionTier,
   User,
@@ -64,6 +66,12 @@ export interface StoredAdSession {
   consumed?: boolean;
 }
 
+export interface AdminConfig {
+  adminEmail: string;
+  passwordHash: string | null;
+  claimedAt?: string | null;
+}
+
 export interface Database {
   users: StoredUser[];
   sessions: StoredSession[];
@@ -77,6 +85,79 @@ export interface Database {
   notifications: NotificationItem[];
   payments: PaymentRecord[];
   orders: StoredOrder[];
+  siteConfig: SiteConfig;
+  adminConfig: AdminConfig;
+  auditLogs: AuditLogEntry[];
+}
+
+export const DEFAULT_CATEGORIES: string[] = [
+  'Others',
+  'Cabs / Car Taxi',
+  'Vacant Car / Co-Passenger Ride',
+  'Auto Rickshaw & Bike Taxi',
+  'Tempo, Goods Carrier & Logistics',
+  'Bus, Van & Tempo Traveller Rental',
+  'Packers & Movers',
+  'Car / Bike Rental & Self-Drive',
+  'EV Charging & Auto Repair / Garage',
+  'Stationery & Office Supplies',
+  'Books, Education & Printing',
+  'Electronics & Mobile Accessories',
+  'Computers, Laptops & IT Hardware',
+  'Home Appliances & Kitchen',
+  'Grocery, Kirana & Daily Needs',
+  'Fruits, Vegetables & Dairy',
+  'Fashion, Apparel & Footwear',
+  'Jewellery, Watches & Eyewear',
+  'Beauty, Cosmetics & Personal Care',
+  'Baby Care, Kids & Toys',
+  'Sports, Fitness & Outdoor',
+  'Gifts, Crafts & Party Supplies',
+  'Pet Food & Supplies',
+  'Pharmacy, Health & Medical Supplies',
+  'Furniture & Home Decor',
+  'Luggage, Bags & Travel Gear',
+  'Automobile Parts & Accessories',
+  'Industrial Hardware',
+  'Textiles & Handloom',
+  'Solar & Electrical',
+  'Packaging & Paper',
+  'Agro & Spices',
+  'Construction Material',
+  'Furniture & Timber',
+  'Machinery & Tools',
+  'Real Estate & Rentals',
+  'Home Services (Plumber, Electrician, AC)',
+  'Catering, Food & Bakery',
+  'Events, Photography & Decor',
+  'Hotels, Homestays & PG',
+  'Digital Services, Web & Marketing',
+];
+
+export function createDefaultSiteConfig(): SiteConfig {
+  return {
+    siteName: 'Vocal for Local Mart',
+    maintenanceMode: false,
+    maintenanceMessage:
+      'We are performing scheduled maintenance to improve Vocal for Local Mart. Please check back shortly.',
+    registrationsOpen: true,
+    allowGuestBrowsing: true,
+    requireVideoAdApproval: true,
+    requirePhoneOtp: true,
+    defaultFreeLeadLimit: 5,
+    announcementEnabled: false,
+    announcementText: '',
+    categories: [...DEFAULT_CATEGORIES],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function createDefaultAdminConfig(): AdminConfig {
+  return {
+    adminEmail: (process.env.ADMIN_EMAIL || 'a.one.portablecabin@gmail.com').trim().toLowerCase(),
+    passwordHash: null,
+    claimedAt: null,
+  };
 }
 
 export const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -792,6 +873,9 @@ function createSeedDatabase(): Database {
     notifications,
     payments,
     orders: [],
+    siteConfig: createDefaultSiteConfig(),
+    adminConfig: createDefaultAdminConfig(),
+    auditLogs: [],
   };
 }
 
@@ -822,6 +906,31 @@ export function getDb(): Database {
       }
       if (!Array.isArray(dbInstance.adSessions)) {
         dbInstance.adSessions = [];
+        migrated = true;
+      }
+      if (!dbInstance.siteConfig) {
+        dbInstance.siteConfig = createDefaultSiteConfig();
+        migrated = true;
+      } else {
+        // Ensure all new default categories (cabs, vacant car, e-commerce, stationery) are included
+        const existing = Array.isArray(dbInstance.siteConfig.categories)
+          ? dbInstance.siteConfig.categories
+          : [];
+        const merged = [...existing];
+        for (const cat of DEFAULT_CATEGORIES) {
+          if (!merged.includes(cat)) {
+            merged.push(cat);
+            migrated = true;
+          }
+        }
+        dbInstance.siteConfig.categories = merged;
+      }
+      if (!dbInstance.adminConfig) {
+        dbInstance.adminConfig = createDefaultAdminConfig();
+        migrated = true;
+      }
+      if (!Array.isArray(dbInstance.auditLogs)) {
+        dbInstance.auditLogs = [];
         migrated = true;
       }
       for (const u of dbInstance.users) {

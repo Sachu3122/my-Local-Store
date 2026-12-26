@@ -93,6 +93,35 @@ export const INDIAN_CITIES = [
 
 export const CATEGORIES = [
   'Others',
+  // Transport, Cabs & Co-Passenger Rides
+  'Cabs / Car Taxi',
+  'Vacant Car / Co-Passenger Ride',
+  'Auto Rickshaw & Bike Taxi',
+  'Tempo, Goods Carrier & Logistics',
+  'Bus, Van & Tempo Traveller Rental',
+  'Packers & Movers',
+  'Car / Bike Rental & Self-Drive',
+  'EV Charging & Auto Repair / Garage',
+  // E-Commerce & Daily Retail
+  'Stationery & Office Supplies',
+  'Books, Education & Printing',
+  'Electronics & Mobile Accessories',
+  'Computers, Laptops & IT Hardware',
+  'Home Appliances & Kitchen',
+  'Grocery, Kirana & Daily Needs',
+  'Fruits, Vegetables & Dairy',
+  'Fashion, Apparel & Footwear',
+  'Jewellery, Watches & Eyewear',
+  'Beauty, Cosmetics & Personal Care',
+  'Baby Care, Kids & Toys',
+  'Sports, Fitness & Outdoor',
+  'Gifts, Crafts & Party Supplies',
+  'Pet Food & Supplies',
+  'Pharmacy, Health & Medical Supplies',
+  'Furniture & Home Decor',
+  'Luggage, Bags & Travel Gear',
+  'Automobile Parts & Accessories',
+  // Wholesale, Industrial & Local Services
   'Industrial Hardware',
   'Textiles & Handloom',
   'Solar & Electrical',
@@ -101,7 +130,21 @@ export const CATEGORIES = [
   'Construction Material',
   'Furniture & Timber',
   'Machinery & Tools',
+  'Real Estate & Rentals',
+  'Home Services (Plumber, Electrician, AC)',
+  'Catering, Food & Bakery',
+  'Events, Photography & Decor',
+  'Hotels, Homestays & PG',
+  'Digital Services, Web & Marketing',
 ];
+
+export const RIDE_CATEGORIES = new Set([
+  'Cabs / Car Taxi',
+  'Vacant Car / Co-Passenger Ride',
+  'Auto Rickshaw & Bike Taxi',
+  'Bus, Van & Tempo Traveller Rental',
+  'Car / Bike Rental & Self-Drive',
+]);
 
 export function formatINR(amount: number): string {
   return new Intl.NumberFormat('en-IN', {

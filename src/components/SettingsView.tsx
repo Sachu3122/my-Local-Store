@@ -10,11 +10,13 @@ import {
   Check,
   MapPin,
   Navigation,
+  ShieldCheck,
 } from 'lucide-react';
 import type { GeoLocation, LanguageCode, ThemeId, User } from '../types';
 import { CATEGORIES, LANGUAGES, THEMES } from '../lib/themes';
 import { isPermissionDeniedError, requestCurrentLocation } from '../lib/location';
 import { apiRequest, fileToDataUrl } from '../lib/api';
+import { requestMobileNotificationPermission, showMobileNotification } from '../lib/notifications';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../lib/i18n';
 import { LocationPermissionModal } from './LocationPermissionModal';
@@ -22,6 +24,7 @@ import { DownloadAppSection } from './DownloadAppSection';
 
 interface SettingsViewProps {
   user: User | null;
+  categories?: string[];
   darkMode: boolean;
   theme: ThemeId;
   language: LanguageCode;
@@ -30,11 +33,13 @@ interface SettingsViewProps {
   onSelectTheme: (theme: ThemeId) => void;
   onSelectLanguage: (lang: LanguageCode) => void;
   onUserUpdate: (u: User) => void;
+  onOpenAdmin?: () => void;
   onToast: (title: string, body: string) => void;
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   user,
+  categories = CATEGORIES,
   darkMode,
   theme,
   language,
@@ -43,6 +48,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectTheme,
   onSelectLanguage,
   onUserUpdate,
+  onOpenAdmin,
   onToast,
 }) => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -73,17 +79,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [saving, setSaving] = useState(false);
 
   const handleRequestPushPermission = async () => {
-    if (!('Notification' in window)) {
+    const permission = await requestMobileNotificationPermission();
+    if (permission === 'unsupported') {
       onToast('Push Alerts', 'In-app real-time alerts are enabled. Browser notifications are unavailable here.');
       return;
     }
-    const permission = await Notification.requestPermission();
     if (permission === 'granted') {
       setPrefs((p) => ({ ...p, pushEnabled: true }));
-      onToast('Push Notifications Active', 'You will receive instant alerts for new leads and messages.');
-      new Notification('Vocal for Local Mart', { body: 'Push notifications are now enabled.', icon: '/pwa-192x192.png' });
+      onToast('Mobile Notifications Active', 'You will receive instant alerts for new requests and messages.');
+      await showMobileNotification({
+        title: 'Vocal for Local Mart',
+        body: 'Mobile notifications are now enabled for new requests and messages.',
+        linkTab: 'requests',
+      });
     } else {
-      onToast('Permission Blocked', 'Browser notifications blocked. In-app alerts remain active.');
+      onToast('Permission Blocked', 'Notifications blocked in browser settings. In-app alerts remain active.');
     }
   };
 
@@ -254,6 +264,33 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* Mobile App Download (Android & iOS) */}
       <DownloadAppSection />
 
+      {/* Admin Control Panel Access */}
+      {onOpenAdmin && (
+        <section className="surface-card rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
+            >
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold">Admin Control Panel</h2>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                Manage site maintenance mode, user access, supplier verification, categories, and broadcast notifications
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="btn-primary min-h-[40px] px-4 rounded-xl text-xs font-semibold shrink-0"
+          >
+            {user?.isAdmin ? 'Open Admin Panel' : 'Admin Sign In'}
+          </button>
+        </section>
+      )}
+
       {/* Account Preferences: Notifications + Operating Radius + Shop Images */}
       {user && (
         <section className="surface-card rounded-2xl p-6 space-y-6">
@@ -380,7 +417,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onChange={(e) => setCategory(e.target.value)}
                   className="input-field rounded-lg px-3 py-2.5 text-sm min-h-[42px]"
                 >
-                  {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
 

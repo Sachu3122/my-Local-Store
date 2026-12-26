@@ -6,6 +6,7 @@ import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import {
+  DEFAULT_CATEGORIES,
   PAYMENT_SECRET,
   SUBSCRIPTION_PLANS,
   UPLOADS_DIR,
@@ -22,7 +23,7 @@ import {
   verifyPassword,
   type StoredUser,
 } from './server/store.ts';
-import type { NotificationItem, SubscriptionTier } from './src/types.ts';
+import type { AuditLogEntry, NotificationItem, SiteConfig, SubscriptionTier } from './src/types.ts';
 
 dotenv.config();
 ensureDataDirs();
@@ -50,6 +51,24 @@ function emitToUser(userId: string, event: string, data: unknown) {
   }
 }
 
+function dispatchPushWebhook(userId: string, item: NotificationItem) {
+  const pushUrl = process.env.PUSH_WEBHOOK_URL?.trim();
+  if (!pushUrl || !/^https?:\/\//i.test(pushUrl)) return;
+  fetch(pushUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userId,
+      title: item.title,
+      body: item.body,
+      type: item.type,
+      linkTab: item.linkTab,
+      relatedId: item.relatedId,
+      createdAt: item.createdAt,
+    }),
+  }).catch(() => {});
+}
+
 function pushNotification(
   userId: string,
   partial: Omit<NotificationItem, 'id' | 'userId' | 'read' | 'createdAt'>
@@ -68,18 +87,128 @@ function pushNotification(
   }
   saveDb();
   emitToUser(userId, 'notification', item);
+  dispatchPushWebhook(userId, item);
   return item;
+}
+
+function recordAudit(actor: StoredUser | { id: string; email: string }, action: string, target?: string, details?: string) {
+  const db = getDb();
+  const entry: AuditLogEntry = {
+    id: `aud-${crypto.randomUUID().slice(0, 8)}`,
+    actorId: actor.id,
+    actorEmail: actor.email,
+    action,
+    target,
+    details,
+    createdAt: new Date().toISOString(),
+  };
+  db.auditLogs.unshift(entry);
+  if (db.auditLogs.length > 300) {
+    db.auditLogs = db.auditLogs.slice(0, 300);
+  }
+  saveDb();
+}
+
+const SESSION_COOKIE_NAME = 'vfl_session';
+const REMEMBER_ME_DAYS = 30;
+const SHORT_SESSION_DAYS = 1;
+
+function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch {
+      out[key] = val;
+    }
+  }
+  return out;
+}
+
+function isSecureRequest(req: Request): boolean {
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  if (xfProto.includes('https')) return true;
+  if (req.secure) return true;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  if (host && !host.startsWith('localhost') && !host.startsWith('127.0.0.1')) return true;
+  return false;
+}
+
+function setSessionCookie(req: Request, res: Response, rawToken: string, rememberMe = true) {
+  const maxAgeSec = (rememberMe ? REMEMBER_ME_DAYS : SHORT_SESSION_DAYS) * 86400;
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAgeSec}`,
+  ];
+  if (isSecureRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response) {
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'Max-Age=0',
+  ];
+  if (isSecureRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+function verifyMutationCsrf(req: Request): boolean {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  if (req.headers['x-requested-with']) return true;
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    return Boolean(expectedHost && originHost === expectedHost);
+  } catch {
+    return false;
+  }
 }
 
 interface AuthedRequest extends Request {
   user?: StoredUser;
   sessionTokenHash?: string;
+  authViaCookie?: boolean;
 }
 
-function getUserFromBearer(req: Request): { user: StoredUser; tokenHash: string } | null {
+function getUserFromAuth(req: Request): { user: StoredUser; tokenHash: string; viaCookie: boolean } | null {
+  let token = '';
+  let viaCookie = false;
   const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) return null;
-  const token = auth.slice(7).trim();
+  if (auth && auth.startsWith('Bearer ')) {
+    token = auth.slice(7).trim();
+  }
+  if (!token) {
+    const cookies = parseCookies(req);
+    if (cookies[SESSION_COOKIE_NAME]) {
+      token = cookies[SESSION_COOKIE_NAME];
+      viaCookie = true;
+    }
+  }
   if (!token) return null;
   const tokenHash = hashToken(token);
   const db = getDb();
@@ -89,37 +218,77 @@ function getUserFromBearer(req: Request): { user: StoredUser; tokenHash: string 
   if (!session) return null;
   const user = db.users.find((u) => u.id === session.userId);
   if (!user) return null;
-  return { user, tokenHash };
+  return { user, tokenHash, viaCookie };
 }
 
 function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunction) {
-  const found = getUserFromBearer(req);
-  if (found) {
+  const found = getUserFromAuth(req);
+  if (found && !found.user.suspended) {
     req.user = found.user;
     req.sessionTokenHash = found.tokenHash;
+    req.authViaCookie = found.viaCookie;
   }
   next();
 }
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const found = getUserFromBearer(req);
+  const found = getUserFromAuth(req);
   if (!found) {
     res.status(401).json({ error: 'Please sign in to continue.' });
     return;
   }
+  if (found.viaCookie && !verifyMutationCsrf(req)) {
+    res.status(403).json({ error: 'Cross-site request blocked.' });
+    return;
+  }
+  if (found.user.suspended) {
+    res.status(403).json({ error: found.user.suspendedReason || 'Your account has been suspended by an administrator.' });
+    return;
+  }
   req.user = found.user;
   req.sessionTokenHash = found.tokenHash;
+  req.authViaCookie = found.viaCookie;
   next();
 }
 
-function createSession(userId: string): string {
+function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
+  requireAuth(req, res, () => {
+    if (!req.user?.isAdmin) {
+      res.status(403).json({ error: 'Administrator access required.' });
+      return;
+    }
+    next();
+  });
+}
+
+function createSession(userId: string, rememberMe = true): string {
   const db = getDb();
+  const now = Date.now();
+  // Prune expired sessions periodically
+  db.sessions = db.sessions.filter((s) => new Date(s.expiresAt).getTime() > now);
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + 7 * 24 * 3600_000).toISOString();
+  const days = rememberMe ? REMEMBER_ME_DAYS : SHORT_SESSION_DAYS;
+  const expiresAt = new Date(now + days * 86400_000).toISOString();
   db.sessions.push({ tokenHash, userId, expiresAt });
   saveDb();
   return rawToken;
+}
+
+function isEnvAdminPasswordSet(): boolean {
+  return Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.trim().length > 0);
+}
+
+function verifyAdminSecret(candidate: string): boolean {
+  const envPass = process.env.ADMIN_PASSWORD?.trim();
+  if (envPass) {
+    const a = crypto.createHash('sha256').update(candidate).digest();
+    const b = crypto.createHash('sha256').update(envPass).digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  const db = getDb();
+  if (!db.adminConfig.passwordHash) return false;
+  return verifyPassword(candidate, db.adminConfig.passwordHash);
 }
 
 function generateOtpCode(): string {
@@ -192,9 +361,10 @@ const RegisterSchema = z.object({
     .refine((v) => extractTenDigitMobile(v) !== null, {
       message: 'Enter a valid 10-digit mobile number.',
     }),
-  phoneVerificationToken: z.string().trim().min(16).max(128),
+  phoneVerificationToken: z.string().trim().min(16).max(128).optional(),
   password: z.string().min(6).max(128),
   role: z.enum(['buyer', 'supplier']),
+  rememberMe: z.boolean().optional().default(true),
   location: GeoSchema,
   businessName: z.string().trim().min(2).max(140).optional(),
   category: z.string().trim().min(2).max(80).optional(),
@@ -207,6 +377,7 @@ const RegisterSchema = z.object({
 const LoginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 const DemoLoginSchema = z.object({
@@ -506,6 +677,10 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   }
   const data = parsed.data;
   const db = getDb();
+  if (!db.siteConfig.registrationsOpen) {
+    res.status(403).json({ error: 'New user registrations are temporarily paused by the administrator.' });
+    return;
+  }
   const emailLower = data.email.toLowerCase();
 
   if (db.users.some((u) => u.email.toLowerCase() === emailLower)) {
@@ -514,20 +689,25 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   }
 
   const normalizedPhone = normalizePhone(data.phone);
-  const tokenHash = hashToken(data.phoneVerificationToken);
-  const phoneChallenge = db.phoneOtpChallenges.find(
-    (c) =>
-      c.phone === normalizedPhone &&
-      c.verified &&
-      !c.consumed &&
-      c.verificationTokenHash &&
-      c.tokenExpiresAt &&
-      new Date(c.tokenExpiresAt).getTime() > Date.now() &&
-      timingSafeHashEqual(c.verificationTokenHash, tokenHash)
-  );
-  if (!phoneChallenge) {
-    res.status(400).json({ error: 'Please verify your mobile number with OTP before registering.' });
-    return;
+  let phoneChallenge: (typeof db.phoneOtpChallenges)[number] | undefined;
+  if (db.siteConfig.requirePhoneOtp) {
+    const tokenHash = data.phoneVerificationToken ? hashToken(data.phoneVerificationToken) : '';
+    phoneChallenge = tokenHash
+      ? db.phoneOtpChallenges.find(
+          (c) =>
+            c.phone === normalizedPhone &&
+            c.verified &&
+            !c.consumed &&
+            c.verificationTokenHash &&
+            c.tokenExpiresAt &&
+            new Date(c.tokenExpiresAt).getTime() > Date.now() &&
+            timingSafeHashEqual(c.verificationTokenHash, tokenHash)
+        )
+      : undefined;
+    if (!phoneChallenge) {
+      res.status(400).json({ error: 'Please verify your mobile number with OTP before registering.' });
+      return;
+    }
   }
 
   let validatedShopImages: string[] = [];
@@ -593,7 +773,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
             subscriptionTier: 'free' as SubscriptionTier,
             subscriptionEndsAt: null,
             leadsUsed: 0,
-            freeLeadLimit: 5,
+            freeLeadLimit: db.siteConfig.defaultFreeLeadLimit || 5,
             rating: 0,
             reviewCount: 0,
             completedOrders: 0,
@@ -604,16 +784,19 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
       : {}),
   };
 
-  phoneChallenge.consumed = true;
+  if (phoneChallenge) {
+    phoneChallenge.consumed = true;
+  }
   db.users.push(newUser);
   saveDb();
 
-  const token = createSession(newUser.id);
+  const token = createSession(newUser.id, data.rememberMe);
+  setSessionCookie(req, res, token, data.rememberMe);
   pushNotification(newUser.id, {
     title: 'Welcome to Vocal for Local Mart',
     body:
       data.role === 'supplier'
-        ? 'Verify your email to unlock your 5 free buyer leads.'
+        ? `Verify your email to unlock your ${db.siteConfig.defaultFreeLeadLimit || 5} free buyer leads.`
         : 'Verify your email to start posting local product requests.',
     type: 'system',
   });
@@ -641,7 +824,13 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
     res.status(401).json({ error: 'Invalid email or password.' });
     return;
   }
-  const token = createSession(user.id);
+  if (user.suspended) {
+    res.status(403).json({ error: user.suspendedReason || 'Your account has been suspended by an administrator.' });
+    return;
+  }
+  const rememberMe = parsed.data.rememberMe !== false;
+  const token = createSession(user.id, rememberMe);
+  setSessionCookie(req, res, token, rememberMe);
   res.json({
     token,
     user: sanitizeUser(user),
@@ -652,7 +841,7 @@ app.post('/api/auth/login', (req: Request, res: Response) => {
   });
 });
 
-// Passwordless preview sign-in for seeded demo accounts only (never exposes passwords)
+// Passwordless preview sign-in for seeded demo accounts only (never exposes passwords or grants admin)
 app.post('/api/auth/demo-login', (req: Request, res: Response) => {
   const parsed = DemoLoginSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -672,14 +861,22 @@ app.post('/api/auth/demo-login', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Demo profile unavailable.' });
     return;
   }
-  const token = createSession(target.id);
+  if (target.suspended) {
+    res.status(403).json({ error: target.suspendedReason || 'This demo account is currently suspended.' });
+    return;
+  }
+  const token = createSession(target.id, true);
+  setSessionCookie(req, res, token, true);
   res.json({ token, user: sanitizeUser(target), verificationRequired: !target.emailVerified });
 });
 
-app.post('/api/auth/logout', requireAuth, (req: AuthedRequest, res: Response) => {
-  const db = getDb();
-  db.sessions = db.sessions.filter((s) => s.tokenHash !== req.sessionTokenHash);
-  saveDb();
+app.post('/api/auth/logout', optionalAuth, (req: AuthedRequest, res: Response) => {
+  if (req.sessionTokenHash) {
+    const db = getDb();
+    db.sessions = db.sessions.filter((s) => s.tokenHash !== req.sessionTokenHash);
+    saveDb();
+  }
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 
@@ -688,6 +885,445 @@ app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res: Response) => {
     user: sanitizeUser(req.user!),
     verificationRequired: !req.user!.emailVerified,
   });
+});
+
+// ---------- Public Site Config & Admin Panel ----------
+
+app.get('/api/site-config', (_req: Request, res: Response) => {
+  const db = getDb();
+  res.json({ siteConfig: db.siteConfig });
+});
+
+app.get('/api/admin/status', optionalAuth, (req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const envConfigured = isEnvAdminPasswordSet();
+  res.json({
+    isAdmin: Boolean(req.user?.isAdmin),
+    needsBootstrap: !envConfigured && !db.adminConfig.passwordHash,
+    envPasswordConfigured: envConfigured,
+    adminEmail: db.adminConfig.adminEmail,
+  });
+});
+
+app.post('/api/admin/bootstrap', (req: Request, res: Response) => {
+  const db = getDb();
+  if (isEnvAdminPasswordSet() || db.adminConfig.passwordHash) {
+    res.status(403).json({ error: 'Admin password is already configured. Please sign in.' });
+    return;
+  }
+  const schema = z.object({
+    email: z.string().trim().email().max(150).optional(),
+    password: z.string().min(8, 'Admin password must be at least 8 characters.').max(128),
+    name: z.string().trim().min(2).max(100).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter a valid admin password (min 8 chars).' });
+    return;
+  }
+
+  const emailLower = (parsed.data.email || db.adminConfig.adminEmail || 'a.one.portablecabin@gmail.com').toLowerCase();
+  const hash = hashPassword(parsed.data.password);
+  db.adminConfig.adminEmail = emailLower;
+  db.adminConfig.passwordHash = hash;
+  db.adminConfig.claimedAt = new Date().toISOString();
+
+  let adminUser = db.users.find((u) => u.email.toLowerCase() === emailLower);
+  if (!adminUser) {
+    adminUser = {
+      id: `adm-${crypto.randomUUID().slice(0, 8)}`,
+      name: parsed.data.name || 'Site Administrator',
+      email: emailLower,
+      phone: '+910000000000',
+      role: 'buyer',
+      isAdmin: true,
+      emailVerified: true,
+      phoneVerified: true,
+      location: { city: 'Bengaluru', state: 'Karnataka', lat: 12.9716, lng: 77.5946 },
+      notificationPrefs: {
+        pushEnabled: true,
+        emailEnabled: true,
+        newLeads: true,
+        messages: true,
+        bidUpdates: true,
+        subscriptionAlerts: true,
+        minBudget: 0,
+      },
+      passwordHash: hash,
+      createdAt: new Date().toISOString(),
+    };
+    db.users.push(adminUser);
+  } else {
+    adminUser.isAdmin = true;
+    adminUser.suspended = false;
+    adminUser.emailVerified = true;
+    adminUser.passwordHash = hash;
+  }
+  saveDb();
+
+  recordAudit(adminUser, 'ADMIN_BOOTSTRAP', emailLower, 'Initial administrator password claimed');
+  const token = createSession(adminUser.id, true);
+  setSessionCookie(req, res, token, true);
+  res.status(201).json({ token, user: sanitizeUser(adminUser) });
+});
+
+app.post('/api/admin/login', (req: Request, res: Response) => {
+  const schema = z.object({
+    email: z.string().trim().email().optional(),
+    password: z.string().min(1, 'Password is required.'),
+    rememberMe: z.boolean().optional().default(true),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter your admin password.' });
+    return;
+  }
+  const db = getDb();
+  if (!isEnvAdminPasswordSet() && !db.adminConfig.passwordHash) {
+    res.status(400).json({ error: 'Admin password has not been set up yet.' });
+    return;
+  }
+  if (!verifyAdminSecret(parsed.data.password)) {
+    res.status(401).json({ error: 'Invalid administrator password.' });
+    return;
+  }
+
+  const emailLower = (parsed.data.email || db.adminConfig.adminEmail || 'a.one.portablecabin@gmail.com').toLowerCase();
+  if (emailLower !== db.adminConfig.adminEmail.toLowerCase()) {
+    const existingAdmin = db.users.find((u) => u.email.toLowerCase() === emailLower && u.isAdmin);
+    if (!existingAdmin) {
+      res.status(401).json({ error: 'Email does not match an administrator account.' });
+      return;
+    }
+  }
+
+  let adminUser = db.users.find((u) => u.email.toLowerCase() === emailLower);
+  if (!adminUser) {
+    adminUser = {
+      id: `adm-${crypto.randomUUID().slice(0, 8)}`,
+      name: 'Site Administrator',
+      email: emailLower,
+      phone: '+910000000000',
+      role: 'buyer',
+      isAdmin: true,
+      emailVerified: true,
+      phoneVerified: true,
+      location: { city: 'Bengaluru', state: 'Karnataka', lat: 12.9716, lng: 77.5946 },
+      notificationPrefs: {
+        pushEnabled: true,
+        emailEnabled: true,
+        newLeads: true,
+        messages: true,
+        bidUpdates: true,
+        subscriptionAlerts: true,
+        minBudget: 0,
+      },
+      passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+      createdAt: new Date().toISOString(),
+    };
+    db.users.push(adminUser);
+  } else {
+    adminUser.isAdmin = true;
+    adminUser.suspended = false;
+  }
+  saveDb();
+
+  recordAudit(adminUser, 'ADMIN_LOGIN', emailLower, 'Signed into admin panel');
+  const rememberMe = parsed.data.rememberMe !== false;
+  const token = createSession(adminUser.id, rememberMe);
+  setSessionCookie(req, res, token, rememberMe);
+  res.json({ token, user: sanitizeUser(adminUser) });
+});
+
+app.get('/api/admin/overview', requireAdmin, (_req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const totalBuyers = db.users.filter((u) => u.role === 'buyer').length;
+  const suppliers = db.users.filter((u) => u.role === 'supplier');
+  const totalRevenue = db.payments
+    .filter((p) => p.status === 'paid')
+    .reduce((sum, p) => sum + p.amount, 0);
+
+  res.json({
+    stats: {
+      totalUsers: db.users.length,
+      totalBuyers,
+      totalSuppliers: suppliers.length,
+      verifiedSuppliers: suppliers.filter((s) => s.supplierProfile?.verified).length,
+      suspendedUsers: db.users.filter((u) => u.suspended).length,
+      adminUsers: db.users.filter((u) => u.isAdmin).length,
+      totalRequests: db.requests.length,
+      openRequests: db.requests.filter((r) => r.status === 'open').length,
+      boughtRequests: db.requests.filter((r) => r.status === 'bought').length,
+      totalBids: db.bids.length,
+      activePaidSubscriptions: suppliers.filter(
+        (s) => s.supplierProfile && s.supplierProfile.subscriptionTier !== 'free'
+      ).length,
+      totalRevenue,
+      totalNotifications: db.notifications.length,
+    },
+    siteConfig: db.siteConfig,
+    auditLogs: db.auditLogs.slice(0, 60),
+  });
+});
+
+app.patch('/api/admin/site-config', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const schema = z.object({
+    siteName: z.string().trim().min(2).max(80).optional(),
+    maintenanceMode: z.boolean().optional(),
+    maintenanceMessage: z.string().trim().max(400).optional(),
+    registrationsOpen: z.boolean().optional(),
+    allowGuestBrowsing: z.boolean().optional(),
+    requireVideoAdApproval: z.boolean().optional(),
+    requirePhoneOtp: z.boolean().optional(),
+    defaultFreeLeadLimit: z.number().int().min(0).max(500).optional(),
+    announcementEnabled: z.boolean().optional(),
+    announcementText: z.string().trim().max(240).optional(),
+    categories: z.array(z.string().trim().min(2).max(64)).min(1).max(120).optional(),
+    resetCategories: z.boolean().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid site settings.' });
+    return;
+  }
+  const db = getDb();
+  const d = parsed.data;
+  const next: SiteConfig = { ...db.siteConfig };
+  if (d.siteName !== undefined) next.siteName = d.siteName;
+  if (d.maintenanceMode !== undefined) next.maintenanceMode = d.maintenanceMode;
+  if (d.maintenanceMessage !== undefined) next.maintenanceMessage = d.maintenanceMessage;
+  if (d.registrationsOpen !== undefined) next.registrationsOpen = d.registrationsOpen;
+  if (d.allowGuestBrowsing !== undefined) next.allowGuestBrowsing = d.allowGuestBrowsing;
+  if (d.requireVideoAdApproval !== undefined) next.requireVideoAdApproval = d.requireVideoAdApproval;
+  if (d.requirePhoneOtp !== undefined) next.requirePhoneOtp = d.requirePhoneOtp;
+  if (d.defaultFreeLeadLimit !== undefined) next.defaultFreeLeadLimit = d.defaultFreeLeadLimit;
+  if (d.announcementEnabled !== undefined) next.announcementEnabled = d.announcementEnabled;
+  if (d.announcementText !== undefined) next.announcementText = d.announcementText;
+  if (d.resetCategories) {
+    next.categories = [...DEFAULT_CATEGORIES];
+  } else if (d.categories) {
+    const dedup = Array.from(new Set(['Others', ...d.categories]));
+    next.categories = dedup;
+  }
+  next.updatedAt = new Date().toISOString();
+  db.siteConfig = next;
+  saveDb();
+
+  recordAudit(req.user!, 'SITE_CONFIG_UPDATED', 'siteConfig', Object.keys(d).join(', '));
+  res.json({ siteConfig: next });
+});
+
+app.get('/api/admin/users', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const role = String(req.query.role || 'all');
+  let list = db.users.map(sanitizeUser);
+  if (role === 'buyer' || role === 'supplier') {
+    list = list.filter((u) => u.role === role);
+  } else if (role === 'admin') {
+    list = list.filter((u) => u.isAdmin);
+  } else if (role === 'suspended') {
+    list = list.filter((u) => u.suspended);
+  }
+  if (q) {
+    list = list.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.phone.toLowerCase().includes(q) ||
+        (u.supplierProfile?.businessName || '').toLowerCase().includes(q)
+    );
+  }
+  res.json({ users: list });
+});
+
+app.patch('/api/admin/users/:id', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const schema = z.object({
+    isAdmin: z.boolean().optional(),
+    suspended: z.boolean().optional(),
+    suspendedReason: z.string().trim().max(240).optional(),
+    emailVerified: z.boolean().optional(),
+    phoneVerified: z.boolean().optional(),
+    supplierVerified: z.boolean().optional(),
+    subscriptionTier: z.enum(['free', 'weekly', 'monthly', 'annual']).optional(),
+    leadsUsed: z.number().int().min(0).max(10000).optional(),
+    freeLeadLimit: z.number().int().min(0).max(10000).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user update.' });
+    return;
+  }
+  const db = getDb();
+  const target = db.users.find((u) => u.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  const d = parsed.data;
+  if (target.id === req.user!.id && d.suspended === true) {
+    res.status(400).json({ error: 'You cannot suspend your own admin account.' });
+    return;
+  }
+  if (target.id === req.user!.id && d.isAdmin === false) {
+    res.status(400).json({ error: 'You cannot remove your own admin access.' });
+    return;
+  }
+
+  const changes: string[] = [];
+  if (d.isAdmin !== undefined) {
+    target.isAdmin = d.isAdmin;
+    changes.push(`isAdmin=${d.isAdmin}`);
+  }
+  if (d.suspended !== undefined) {
+    target.suspended = d.suspended;
+    target.suspendedReason = d.suspended ? (d.suspendedReason || 'Suspended by administrator.') : undefined;
+    if (d.suspended) {
+      db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+    }
+    changes.push(`suspended=${d.suspended}`);
+  }
+  if (d.emailVerified !== undefined) {
+    target.emailVerified = d.emailVerified;
+    changes.push(`emailVerified=${d.emailVerified}`);
+  }
+  if (d.phoneVerified !== undefined) {
+    target.phoneVerified = d.phoneVerified;
+    changes.push(`phoneVerified=${d.phoneVerified}`);
+  }
+  if (target.supplierProfile) {
+    if (d.supplierVerified !== undefined) {
+      target.supplierProfile.verified = d.supplierVerified;
+      changes.push(`supplierVerified=${d.supplierVerified}`);
+    }
+    if (d.subscriptionTier !== undefined) {
+      target.supplierProfile.subscriptionTier = d.subscriptionTier;
+      if (d.subscriptionTier === 'free') {
+        target.supplierProfile.subscriptionEndsAt = null;
+      } else {
+        const plan = SUBSCRIPTION_PLANS.find((p) => p.id === d.subscriptionTier);
+        target.supplierProfile.subscriptionEndsAt = plan?.durationDays
+          ? new Date(Date.now() + plan.durationDays * 86400_000).toISOString()
+          : null;
+      }
+      changes.push(`tier=${d.subscriptionTier}`);
+    }
+    if (d.leadsUsed !== undefined) {
+      target.supplierProfile.leadsUsed = d.leadsUsed;
+      changes.push(`leadsUsed=${d.leadsUsed}`);
+    }
+    if (d.freeLeadLimit !== undefined) {
+      target.supplierProfile.freeLeadLimit = d.freeLeadLimit;
+      changes.push(`freeLeadLimit=${d.freeLeadLimit}`);
+    }
+  }
+  saveDb();
+  recordAudit(req.user!, 'USER_UPDATED', target.email, changes.join(', '));
+  res.json({ user: sanitizeUser(target) });
+});
+
+app.delete('/api/admin/users/:id', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const target = db.users.find((u) => u.id === req.params.id);
+  if (!target) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  if (target.id === req.user!.id) {
+    res.status(400).json({ error: 'You cannot delete your own active admin account.' });
+    return;
+  }
+  db.users = db.users.filter((u) => u.id !== target.id);
+  db.sessions = db.sessions.filter((s) => s.userId !== target.id);
+  saveDb();
+  recordAudit(req.user!, 'USER_DELETED', target.email, `Deleted user ${target.id}`);
+  res.json({ ok: true });
+});
+
+app.get('/api/admin/requests', requireAdmin, (_req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const list = db.requests.map((r) => ({
+    ...r,
+    bidCount: db.bids.filter((b) => b.requestId === r.id).length,
+  }));
+  res.json({ requests: list });
+});
+
+app.patch('/api/admin/requests/:id', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const schema = z.object({
+    status: z.enum(['open', 'awarded', 'completed', 'bought', 'cancelled']).optional(),
+    videoApproved: z.boolean().optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request update.' });
+    return;
+  }
+  const db = getDb();
+  const r = db.requests.find((x) => x.id === req.params.id);
+  if (!r) {
+    res.status(404).json({ error: 'Request not found.' });
+    return;
+  }
+  if (parsed.data.status !== undefined) {
+    r.status = parsed.data.status;
+    if (parsed.data.status === 'bought') {
+      r.boughtAt = new Date().toISOString();
+      r.deleteAfter = new Date(Date.now() + 24 * 3600_000).toISOString();
+    } else if (parsed.data.status === 'open') {
+      r.boughtAt = null;
+      r.deleteAfter = null;
+    }
+  }
+  if (parsed.data.videoApproved !== undefined) {
+    r.videoApproved = parsed.data.videoApproved;
+  }
+  saveDb();
+  recordAudit(req.user!, 'REQUEST_MODERATED', r.title, JSON.stringify(parsed.data));
+  res.json({ request: r });
+});
+
+app.delete('/api/admin/requests/:id', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const r = db.requests.find((x) => x.id === req.params.id);
+  if (!r) {
+    res.status(404).json({ error: 'Request not found.' });
+    return;
+  }
+  db.requests = db.requests.filter((x) => x.id !== r.id);
+  db.bids = db.bids.filter((b) => b.requestId !== r.id);
+  saveDb();
+  recordAudit(req.user!, 'REQUEST_DELETED', r.title, `Removed request ${r.id}`);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/broadcast', requireAdmin, (req: AuthedRequest, res: Response) => {
+  const schema = z.object({
+    audience: z.enum(['all', 'buyers', 'suppliers']),
+    title: z.string().trim().min(2).max(120),
+    body: z.string().trim().min(2).max(320),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Enter broadcast title and message.' });
+    return;
+  }
+  const db = getDb();
+  let sent = 0;
+  for (const u of db.users) {
+    if (u.suspended) continue;
+    if (parsed.data.audience === 'buyers' && u.role !== 'buyer') continue;
+    if (parsed.data.audience === 'suppliers' && u.role !== 'supplier') continue;
+    pushNotification(u.id, {
+      title: parsed.data.title,
+      body: parsed.data.body,
+      type: 'system',
+      linkTab: 'home',
+    });
+    sent += 1;
+  }
+  recordAudit(req.user!, 'BROADCAST_SENT', parsed.data.audience, `"${parsed.data.title}" → ${sent} users`);
+  res.json({ ok: true, sentCount: sent });
 });
 
 app.post('/api/auth/verify-email', requireAuth, (req: AuthedRequest, res: Response) => {
@@ -1050,7 +1686,7 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res: Response) => {
   const hasVideo = savedMedia.some((m) => m.type === 'video');
   const db = getDb();
   let videoAdSession: (typeof db.adSessions)[number] | undefined;
-  if (hasVideo) {
+  if (hasVideo && db.siteConfig.requireVideoAdApproval) {
     const tokenHash = d.videoAdToken ? hashToken(d.videoAdToken) : '';
     videoAdSession = tokenHash
       ? db.adSessions.find(
@@ -1099,17 +1735,17 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res: Response) => {
   db.requests.unshift(newReq);
   saveDb();
 
-  // Notify all suppliers within range immediately
+  // Notify all active suppliers within range immediately (in-app + mobile push)
   let notifiedCount = 0;
   for (const sup of db.users) {
-    if (sup.role !== 'supplier' || !sup.supplierProfile) continue;
+    if (sup.suspended || sup.role !== 'supplier' || !sup.supplierProfile) continue;
     const dist = calculateDistanceKm(newReq.location, sup.location);
     const withinRange = dist <= newReq.rangeKm && dist <= Math.max(sup.supplierProfile.operatingRadiusKm, newReq.rangeKm);
     const minBudget = sup.notificationPrefs.minBudget || 0;
-    const matchesBudget = minBudget === 0 || newReq.budgetMax === null || newReq.budgetMax >= minBudget;
-    if (withinRange && matchesBudget && sup.notificationPrefs.newLeads) {
+    const matchesBudget = minBudget === 0 || typeof newReq.budgetMax !== 'number' || newReq.budgetMax >= minBudget;
+    if (withinRange && matchesBudget && sup.notificationPrefs.newLeads !== false) {
       pushNotification(sup.id, {
-        title: `New buyer lead (${dist} km away)`,
+        title: `New request (${dist} km away)`,
         body: `${newReq.title} · ${newReq.category}${newReq.quantity ? ` · ${newReq.quantity}` : ''}`,
         type: 'lead',
         linkTab: 'requests',
@@ -1119,9 +1755,9 @@ app.post('/api/requests', requireAuth, (req: AuthedRequest, res: Response) => {
     }
   }
 
-  // Also broadcast instant alert to buyer confirming matched radius reach
+  // Also send mobile-ready confirmation alert to the buyer
   pushNotification(user.id, {
-    title: 'Request broadcast to nearby suppliers',
+    title: 'Request posted & broadcast',
     body: `"${newReq.title}" sent to ${notifiedCount} supplier${notifiedCount === 1 ? '' : 's'} within ${newReq.rangeKm} km.`,
     type: 'system',
     linkTab: 'requests',
