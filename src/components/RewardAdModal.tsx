@@ -6,6 +6,7 @@ import { apiRequest } from '../lib/api';
 interface RewardAdModalProps {
   open: boolean;
   purpose: 'supplier_lead' | 'post_video';
+  contextLabel?: 'request' | 'video';
   onClose: () => void;
   onSuccess: (result: { user?: User; videoAdToken?: string }) => void;
 }
@@ -28,6 +29,7 @@ const SPONSOR_SPOTS = [
 export const RewardAdModal: React.FC<RewardAdModalProps> = ({
   open,
   purpose,
+  contextLabel = 'video',
   onClose,
   onSuccess,
 }) => {
@@ -116,7 +118,11 @@ export const RewardAdModal: React.FC<RewardAdModalProps> = ({
           <div className="flex items-center gap-2">
             <PlayCircle className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
             <h2 id="reward-ad-title" className="text-sm font-semibold">
-              {purpose === 'supplier_lead' ? 'Watch Video for +1 Free Lead' : 'Watch Ad to Approve Video Post'}
+              {purpose === 'supplier_lead'
+                ? 'Watch Video for +1 Free Lead'
+                : contextLabel === 'request'
+                ? 'Watch Sponsor Ad to Post Request'
+                : 'Watch Ad to Approve Video Post'}
             </h2>
           </div>
           <button
@@ -181,6 +187,8 @@ export const RewardAdModal: React.FC<RewardAdModalProps> = ({
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
             {purpose === 'supplier_lead'
               ? 'Completing this short sponsor video grants +1 extra free lead immediately without upgrading.'
+              : contextLabel === 'request'
+              ? 'Completing this short sponsor ad keeps Vocal for Local Mart free and broadcasts your request immediately.'
               : 'Completing this short sponsor video approves your video attachment so you can broadcast your request.'}
           </p>
 
@@ -197,6 +205,8 @@ export const RewardAdModal: React.FC<RewardAdModalProps> = ({
               ? `Please wait (${remainingSec}s)`
               : purpose === 'supplier_lead'
               ? 'Claim +1 Free Lead'
+              : contextLabel === 'request'
+              ? 'Post Request Now'
               : 'Approve Video & Continue'}
           </button>
         </div>

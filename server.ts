@@ -2832,6 +2832,78 @@ app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
   );
 });
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+app.get('/privacy-policy', (_req: Request, res: Response) => {
+  const contactEmail = escapeHtml((process.env.ADMIN_EMAIL || 'a.one.portablecabin@gmail.com').trim());
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Vocal for Local Mart</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.6; color: #1f2937; background: #ffffff; }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    h2 { font-size: 18px; margin-top: 28px; }
+    .muted { color: #6b7280; font-size: 14px; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — Vocal for Local Mart</h1>
+  <p class="muted">Last updated: December 2026</p>
+  <p>Vocal for Local Mart connects buyers with verified local suppliers, service providers, and ride/cab options within a selected geographic radius.</p>
+  <h2>1. Information We Collect</h2>
+  <ul>
+    <li><strong>Account details:</strong> Name, email address, phone number (verified via OTP), role (buyer or supplier), and hashed password.</li>
+    <li><strong>Business details (suppliers):</strong> Shop name, category, optional GST number, operating radius, and storefront photos.</li>
+    <li><strong>Location data:</strong> Approximate or precise location when you grant permission, used only to match nearby requests and suppliers.</li>
+    <li><strong>Requests, bids, and messages:</strong> Product requests, photos/videos you upload, bids, ratings, and chat messages between buyers and suppliers.</li>
+  </ul>
+  <h2>2. How We Use Information</h2>
+  <p>We use your information solely to operate the marketplace, match buyers and nearby suppliers, verify accounts, send lead/message notifications, and maintain platform safety and subscriptions.</p>
+  <h2>3. Contact &amp; Privacy Sharing</h2>
+  <p>Buyers control whether their phone number is shared directly with suppliers. We do not sell personal data to third parties.</p>
+  <h2>4. Account Deletion</h2>
+  <p>To request deletion of your account and personal data, see <a href="/delete-account">/delete-account</a> or email <a href="mailto:${contactEmail}">${contactEmail}</a>.</p>
+  <h2>5. Contact Us</h2>
+  <p>Questions about this policy can be sent to <a href="mailto:${contactEmail}">${contactEmail}</a>.</p>
+</body>
+</html>`);
+});
+
+app.get('/delete-account', (_req: Request, res: Response) => {
+  const contactEmail = escapeHtml((process.env.ADMIN_EMAIL || 'a.one.portablecabin@gmail.com').trim());
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Delete Account — Vocal for Local Mart</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px; line-height: 1.6; color: #1f2937; background: #ffffff; }
+    h1 { font-size: 26px; margin-bottom: 4px; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Account &amp; Data Deletion — Vocal for Local Mart</h1>
+  <p>To permanently delete your Vocal for Local Mart account and associated personal data (profile, phone number, requests, and active sessions), send an email from your registered address to <a href="mailto:${contactEmail}">${contactEmail}</a> with the subject <strong>"Delete My Account"</strong>.</p>
+  <p>Requests are processed by the site administrator within 7 business days.</p>
+</body>
+</html>`);
+});
+
 // ---------- Error Handler & Vite Integration ----------
 
 app.use('/api/*', (_req: Request, res: Response) => {

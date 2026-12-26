@@ -176,13 +176,9 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
     e.target.value = '';
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (requireVideoAdApproval && videos.length > 0 && !videoAdToken) {
-      setShowAdModal(true);
-      return;
-    }
+  const pendingAutoSubmitRef = React.useRef(false);
+
+  const submitRequest = async (adToken?: string | null) => {
     const resolvedCity = city.trim() || user.location.city || 'Bengaluru';
     const resolvedState = stateName.trim() || user.location.state || 'Karnataka';
     // Append structured ride/vacant-car details when a cab/co-passenger category is chosen
@@ -196,6 +192,7 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
       if (rideVehicle.trim()) rideLines.push(`Vehicle: ${rideVehicle.trim()}`);
     }
     const fullDescription = [description.trim(), rideLines.join(' | ')].filter(Boolean).join('\n');
+    const tokenToSend = adToken ?? videoAdToken;
 
     setLoading(true);
     try {
@@ -220,7 +217,7 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
           media: [...photos, ...videos],
           sharePhoneDirectly,
           allowInAppCalls,
-          ...(videoAdToken ? { videoAdToken } : {}),
+          ...(tokenToSend ? { videoAdToken: tokenToSend } : {}),
         }),
       });
       await showMobileNotification({
@@ -248,6 +245,17 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (requireVideoAdApproval && !videoAdToken) {
+      pendingAutoSubmitRef.current = true;
+      setShowAdModal(true);
+      return;
+    }
+    await submitRequest();
   };
 
   return (
@@ -650,6 +658,12 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
             </label>
           </div>
 
+          {requireVideoAdApproval && !videoAdToken && (
+            <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
+              A short 8-second sponsor ad will play before your request is broadcast.
+            </p>
+          )}
+
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
               type="button"
@@ -664,7 +678,11 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
               disabled={loading}
               className="btn-primary min-h-[44px] px-6 rounded-xl text-sm font-semibold"
             >
-              {loading ? 'Broadcasting...' : `Broadcast within ${rangeKm} km`}
+              {loading
+                ? 'Broadcasting...'
+                : requireVideoAdApproval && !videoAdToken
+                ? `Watch Ad & Post (${rangeKm} km)`
+                : `Broadcast within ${rangeKm} km`}
             </button>
           </div>
         </form>
@@ -680,9 +698,17 @@ export const PostRequestModal: React.FC<PostRequestModalProps> = ({
       <RewardAdModal
         open={showAdModal}
         purpose="post_video"
-        onClose={() => setShowAdModal(false)}
+        contextLabel={videos.length > 0 ? 'video' : 'request'}
+        onClose={() => {
+          pendingAutoSubmitRef.current = false;
+          setShowAdModal(false);
+        }}
         onSuccess={({ videoAdToken: token }) => {
           if (token) setVideoAdToken(token);
+          if (pendingAutoSubmitRef.current) {
+            pendingAutoSubmitRef.current = false;
+            submitRequest(token);
+          }
         }}
       />
     </div>

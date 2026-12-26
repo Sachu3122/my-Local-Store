@@ -699,48 +699,56 @@ export default function App() {
                 </button>
 
                 {notifOpen && (
-                  <div
-                    className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] surface-card rounded-2xl shadow-2xl z-40 overflow-hidden"
-                    role="region"
-                    aria-label="Notifications"
-                  >
-                    <div className="px-4 py-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--border-color)' }}>
-                      <span className="text-sm font-semibold">{t.notifications}</span>
-                      <div className="flex items-center gap-2">
-                        {unreadCount > 0 && (
-                          <button onClick={handleMarkAllRead} className="text-xs flex items-center gap-1 hover:underline" style={{ color: 'var(--accent-text)' }}>
-                            <CheckCheck className="w-3.5 h-3.5" />
-                            Clear
+                  <>
+                    <div
+                      className="fixed inset-0 z-40 bg-black/25 sm:hidden"
+                      onClick={() => setNotifOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      className="fixed inset-x-3 top-20 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 sm:max-w-[calc(100vw-2rem)] sm:z-40 surface-card rounded-2xl shadow-2xl border overflow-hidden"
+                      style={{ borderColor: 'var(--border-color)' }}
+                      role="region"
+                      aria-label="Notifications"
+                    >
+                      <div className="px-4 py-3 border-b flex items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
+                        <span className="text-sm font-semibold truncate">{t.notifications}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {unreadCount > 0 && (
+                            <button onClick={handleMarkAllRead} className="text-xs flex items-center gap-1 hover:underline" style={{ color: 'var(--accent-text)' }}>
+                              <CheckCheck className="w-3.5 h-3.5" />
+                              Clear
+                            </button>
+                          )}
+                          <button onClick={() => setNotifOpen(false)} className="p-1 rounded-md hover:opacity-75" aria-label="Close notifications">
+                            <X className="w-4 h-4" />
                           </button>
+                        </div>
+                      </div>
+                      <div className="max-h-[65dvh] sm:max-h-80 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-color)' }}>
+                        {notifications.length === 0 ? (
+                          <div className="p-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                            No alerts yet.
+                          </div>
+                        ) : (
+                          notifications.map((n) => (
+                            <button
+                              key={n.id}
+                              onClick={() => handleNotificationClick(n)}
+                              className="w-full text-left px-4 py-3 hover:opacity-85 transition block"
+                              style={{ backgroundColor: n.read ? 'transparent' : 'var(--accent-soft)' }}
+                            >
+                              <div className="flex items-start justify-between gap-2 min-w-0">
+                                <span className="text-xs font-semibold break-words min-w-0 flex-1">{n.title}</span>
+                                <span className="text-[10px] shrink-0 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{timeAgo(n.createdAt)}</span>
+                              </div>
+                              <p className="text-xs mt-0.5 break-words leading-relaxed" style={{ color: 'var(--text-secondary)' }}>{n.body}</p>
+                            </button>
+                          ))
                         )}
-                        <button onClick={() => setNotifOpen(false)} aria-label="Close notifications">
-                          <X className="w-4 h-4" />
-                        </button>
                       </div>
                     </div>
-                    <div className="max-h-80 overflow-y-auto divide-y" style={{ borderColor: 'var(--border-color)' }}>
-                      {notifications.length === 0 ? (
-                        <div className="p-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                          No alerts yet.
-                        </div>
-                      ) : (
-                        notifications.map((n) => (
-                          <button
-                            key={n.id}
-                            onClick={() => handleNotificationClick(n)}
-                            className="w-full text-left px-4 py-3 hover:opacity-85 transition"
-                            style={{ backgroundColor: n.read ? 'transparent' : 'var(--accent-soft)' }}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold">{n.title}</span>
-                              <span className="text-[10px] shrink-0" style={{ color: 'var(--text-muted)' }}>{timeAgo(n.createdAt)}</span>
-                            </div>
-                            <p className="text-xs mt-0.5 line-clamp-2" style={{ color: 'var(--text-secondary)' }}>{n.body}</p>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
+                  </>
                 )}
               </div>
             )}

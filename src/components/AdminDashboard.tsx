@@ -572,8 +572,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               },
               {
                 key: 'requireVideoAdApproval' as const,
-                title: 'Video Post Ad Approval',
-                desc: 'Require users uploading videos to watch a sponsor ad first.',
+                title: 'Sponsor Ad on Request Posting',
+                desc: 'Show a short 8-second sponsor ad before buyers broadcast any new request (including video posts).',
                 value: config.requireVideoAdApproval,
               },
               {
