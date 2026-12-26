@@ -9,6 +9,13 @@
   "background_color": "#FFFFFF",
   "theme_color": "#0097B2",
   "orientation": "portrait-primary",
+  "lang": "en-IN",
+  "dir": "ltr",
+  "categories": ["shopping", "business", "lifestyle"],
+  "prefer_related_applications": false,
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "icons": [
     {
       "src": "/pwa-192x192.png",

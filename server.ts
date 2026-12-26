@@ -2806,6 +2806,32 @@ app.post('/api/ads/complete', requireAuth, (req: AuthedRequest, res: Response) =
   });
 });
 
+// ---------- Android Digital Asset Links (for Google Play Store TWA) ----------
+
+app.get('/.well-known/assetlinks.json', (_req: Request, res: Response) => {
+  const packageName = (process.env.ANDROID_PACKAGE_NAME || 'com.vocalforlocalmart.app').trim();
+  const rawFingerprints = (process.env.ANDROID_SHA256_FINGERPRINT || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  res.setHeader('Content-Type', 'application/json');
+  res.json(
+    rawFingerprints.length > 0
+      ? [
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: {
+              namespace: 'android_app',
+              package_name: packageName,
+              sha256_cert_fingerprints: rawFingerprints,
+            },
+          },
+        ]
+      : []
+  );
+});
+
 // ---------- Error Handler & Vite Integration ----------
 
 app.use('/api/*', (_req: Request, res: Response) => {

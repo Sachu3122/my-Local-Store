@@ -89,6 +89,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showDemoOptions, setShowDemoOptions] = useState(false);
 
   const hasAutoDetectedRef = React.useRef(false);
 
@@ -130,6 +131,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setError('');
     } else {
       hasAutoDetectedRef.current = false;
+      setShowDemoOptions(false);
     }
   }, [open, initialMode, initialRole]);
 
@@ -884,43 +886,72 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
         </form>
 
-        {/* Convenient Demo Accounts for Instant Exploration */}
+        {/* Single Demo Mode Entry -> Expands 3 Role Options on Click */}
         <div className="pt-4 border-t" style={{ borderColor: 'var(--border-color)' }}>
-          <p className="text-xs font-medium mb-2.5" style={{ color: 'var(--text-muted)' }}>
-            Quick preview sign-in (no password needed)
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {!showDemoOptions ? (
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleDemoLogin('buyer')}
-              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
-              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+              onClick={() => setShowDemoOptions(true)}
+              className="w-full min-h-[44px] px-4 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 hover:opacity-90 transition"
+              style={{
+                borderColor: 'var(--border-strong)',
+                backgroundColor: 'var(--bg-subtle)',
+                color: 'var(--text-primary)',
+              }}
             >
-              <div className="font-semibold">Demo Buyer</div>
-              <div className="opacity-70">Ananya Deshmukh</div>
+              <span>Try Demo Mode</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleDemoLogin('supplier', 0)}
-              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
-              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
-            >
-              <div className="font-semibold">Pro Supplier</div>
-              <div className="opacity-70">Sharma Industrial</div>
-            </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleDemoLogin('supplier', 1)}
-              className="min-h-[40px] px-3 py-2 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
-              style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
-            >
-              <div className="font-semibold">Free Trial Shop</div>
-              <div className="opacity-70">Kaveri (3/5 leads)</div>
-            </button>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
+                  How would you like to continue?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowDemoOptions(false)}
+                  className="text-xs hover:underline"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Cancel
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleDemoLogin('buyer')}
+                  className="min-h-[44px] px-3 py-2.5 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+                >
+                  <div className="font-semibold">Demo Buyer</div>
+                  <div className="opacity-70">Ananya Deshmukh</div>
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleDemoLogin('supplier', 0)}
+                  className="min-h-[44px] px-3 py-2.5 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+                >
+                  <div className="font-semibold">Pro Supplier</div>
+                  <div className="opacity-70">Sharma Industrial</div>
+                </button>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => handleDemoLogin('supplier', 1)}
+                  className="min-h-[44px] px-3 py-2.5 rounded-lg border text-xs font-medium text-left hover:opacity-90 transition"
+                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
+                >
+                  <div className="font-semibold">Free Trial Shop</div>
+                  <div className="opacity-70">Kaveri (3/5 leads)</div>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>
