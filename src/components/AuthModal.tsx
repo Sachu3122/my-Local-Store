@@ -10,13 +10,15 @@ import {
   CheckCircle2,
   Smartphone,
   ShieldCheck,
+  MapPin,
 } from 'lucide-react';
 import type { GeoLocation, User, UserRole } from '../types';
 import { CATEGORIES, INDIAN_CITIES } from '../lib/themes';
-import { isPermissionDeniedError, requestCurrentLocation } from '../lib/location';
+import { isPermissionDeniedError, requestCurrentLocation, reverseGeocodeCoords } from '../lib/location';
 import { apiRequest, fileToDataUrl } from '../lib/api';
 import type { TranslationDict } from '../lib/i18n';
 import { LocationPermissionModal } from './LocationPermissionModal';
+import { LocationMapPicker } from './LocationMapPicker';
 
 const BRAND_LOGO = '/assets/aistudio/image_cf8f03e6.png';
 
@@ -56,6 +58,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [phoneDigits, setPhoneDigits] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   // Phone OTP verification state
   const [otpSent, setOtpSent] = useState(false);
@@ -83,8 +87,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [businessName, setBusinessName] = useState('');
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [gstNumber, setGstNumber] = useState('');
+  const [website, setWebsite] = useState('');
   const [description, setDescription] = useState('');
   const [operatingRadiusKm, setOperatingRadiusKm] = useState(25);
+  const [allowShopVisits, setAllowShopVisits] = useState(false);
   const [shopImages, setShopImages] = useState<Array<{ dataUrl: string; name: string }>>([]);
 
   const [loading, setLoading] = useState(false);
@@ -308,8 +314,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    if (mode === 'register' && role === 'supplier' && address.trim().length < 4) {
+      setError('Please enter your exact shop street address or landmark so buyers can navigate directly.');
+      return;
+    }
+
+    if (mode === 'register' && role === 'supplier' && !allowShopVisits) {
+      setError('Please agree that buyers can visit your shop directly to purchase.');
+      return;
+    }
+
     if (mode === 'register' && role === 'supplier' && shopImages.length < 3) {
       setError('Please upload at least 3 images of your shop to register as a supplier.');
+      return;
+    }
+
+    if (mode === 'register' && !acceptedTerms) {
+      setError('Please accept the Terms & Conditions to create your account.');
       return;
     }
 
@@ -334,6 +355,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             password,
             role,
             rememberMe,
+            acceptedTerms: true,
             location: {
               city: location.city.trim() || 'Bengaluru',
               state: location.state.trim() || 'Karnataka',
@@ -346,8 +368,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   businessName,
                   category,
                   gstNumber,
+                  website: website.trim(),
                   description,
                   operatingRadiusKm,
+                  allowShopVisits: true,
                   shopImages: shopImages.map((img) => img.dataUrl),
                 }
               : {}),
@@ -725,12 +749,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] mb-1" style={{ color: 'var(--text-muted)' }}>
-                      Street / Area
+                      {role === 'supplier' ? 'Exact Shop Address / Landmark *' : 'Street / Area'}
                     </label>
                     <input
+                      required={role === 'supplier'}
                       value={address}
                       onChange={(e) => setAddress(e.target.value)}
-                      placeholder="Industrial Area / Market"
+                      placeholder={role === 'supplier' ? 'Shop No., Road, Market / Landmark' : 'Industrial Area / Market'}
                       className="input-field w-full rounded-lg px-3.5 py-2 text-sm min-h-[42px]"
                     />
                   </div>
@@ -804,6 +829,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                   <div>
                     <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                      Website (optional)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="url"
+                      value={website}
+                      onChange={(e) => setWebsite(e.target.value)}
+                      placeholder="https://yourshop.com"
+                      className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[44px]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                       Business Description
                     </label>
                     <textarea
@@ -814,6 +853,72 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm"
                     />
                   </div>
+
+                  {/* Exact Shop Map Pin & Direct Navigation Sharing */}
+                  <div className="p-3.5 rounded-xl border space-y-2.5" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold flex items-center gap-1.5">
+                        <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                        Share Exact Shop Location for Buyer Navigation *
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleUseLocation}
+                        disabled={locating}
+                        className="text-[11px] font-medium inline-flex items-center gap-1 hover:underline"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        <Navigation className="w-3 h-3" />
+                        {locating ? 'Locating...' : 'Use GPS Pin'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      Pin your shop entrance on the map so nearby buyers can get direct Google Maps directions to visit and purchase.
+                    </p>
+                    <LocationMapPicker
+                      lat={location.lat}
+                      lng={location.lng}
+                      rangeKm={operatingRadiusKm}
+                      onSelect={async (newLat, newLng) => {
+                        setLocation((prev) => ({ ...prev, lat: newLat, lng: newLng }));
+                        const geo = await reverseGeocodeCoords(newLat, newLng);
+                        setLocation((prev) => ({
+                          ...prev,
+                          lat: newLat,
+                          lng: newLng,
+                          city: geo.city || prev.city,
+                          state: geo.state || prev.state,
+                        }));
+                        if (geo.address) {
+                          setAddress((prev) => prev || geo.address || '');
+                        }
+                        setLocNotice(`Shop pin set: ${geo.city}, ${geo.state}`);
+                      }}
+                    />
+                  </div>
+
+                  {/* Mandatory Supplier Walk-in Purchase Agreement */}
+                  <label
+                    className="flex items-start gap-2.5 p-3 rounded-xl border text-xs leading-relaxed cursor-pointer select-none"
+                    style={{
+                      borderColor: allowShopVisits ? 'var(--accent)' : 'var(--border-color)',
+                      backgroundColor: allowShopVisits ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      required
+                      checked={allowShopVisits}
+                      onChange={(e) => setAllowShopVisits(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded accent-current shrink-0"
+                      style={{ color: 'var(--accent)' }}
+                    />
+                    <span>
+                      <strong style={{ color: 'var(--text-primary)' }}>Direct Shop Visit Agreement:</strong>{' '}
+                      I agree to share my exact shop location and confirm that buyers can visit my shop directly to inspect and purchase products.
+                    </span>
+                  </label>
 
                   {/* Mandatory Minimum 3 Shop Images Upload */}
                   <div>
@@ -870,6 +975,52 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </>
           )}
 
+          {mode === 'register' && (
+            <label
+              className="flex items-start gap-2.5 p-3 rounded-xl border text-xs leading-relaxed cursor-pointer select-none"
+              style={{
+                borderColor: acceptedTerms ? 'var(--accent)' : 'var(--border-color)',
+                backgroundColor: acceptedTerms ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <input
+                type="checkbox"
+                required
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded accent-current shrink-0"
+                style={{ color: 'var(--accent)' }}
+              />
+              <span>
+                I agree to the{' '}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setShowTermsModal(true);
+                  }}
+                  className="font-semibold underline hover:opacity-80"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  Terms &amp; Conditions
+                </button>{' '}
+                and{' '}
+                <a
+                  href="/privacy-policy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="font-semibold underline hover:opacity-80"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  Privacy Policy
+                </a>{' '}
+                of Vocal for Local Mart.
+              </span>
+            </label>
+          )}
+
           {mode === 'register' && requirePhoneOtp && !phoneVerifiedToken && (
             <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
               Tap <strong>Send OTP</strong> and <strong>Verify OTP</strong> above to enable account creation.
@@ -878,7 +1029,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <button
             type="submit"
-            disabled={loading || (mode === 'register' && requirePhoneOtp && !phoneVerifiedToken)}
+            disabled={
+              loading ||
+              (mode === 'register' &&
+                ((requirePhoneOtp && !phoneVerifiedToken) ||
+                  !acceptedTerms ||
+                  (role === 'supplier' && !allowShopVisits)))
+            }
             className="btn-primary w-full min-h-[46px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-60"
           >
             <span>{loading ? 'Please wait...' : mode === 'login' ? t.signIn : t.createAccount}</span>
@@ -978,6 +1135,74 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onRetry={() => autoDetectLocation(false)}
         onClose={() => setPermDeniedOpen(false)}
       />
+
+      {showTermsModal && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="terms-modal-title"
+        >
+          <div className="surface-card w-full max-w-lg max-h-[85dvh] rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+            <div
+              className="px-5 py-4 border-b flex items-center justify-between gap-3"
+              style={{ borderColor: 'var(--border-color)' }}
+            >
+              <h2 id="terms-modal-title" className="text-base font-bold">
+                Terms &amp; Conditions
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                aria-label="Close terms"
+                className="p-1.5 rounded-lg hover:opacity-75"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-3 text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              <p>
+                Welcome to <strong style={{ color: 'var(--text-primary)' }}>Vocal for Local Mart</strong>. By creating an account, you agree to the following terms:
+              </p>
+              <p>
+                <strong style={{ color: 'var(--text-primary)' }}>1. Accurate Account Information:</strong> You agree to provide accurate contact details (including a valid mobile number and email address) and to upload genuine shop images if registering as a supplier.
+              </p>
+              <p>
+                <strong style={{ color: 'var(--text-primary)' }}>2. Marketplace Conduct:</strong> Buyers and suppliers must communicate respectfully, submit honest bids and requests, and avoid spam, fraud, or prohibited listings across all categories (including goods, services, cabs, and co-passenger rides).
+              </p>
+              <p>
+                <strong style={{ color: 'var(--text-primary)' }}>3. Direct Contact &amp; Safety:</strong> Sharing your phone number directly is optional. Vocal for Local Mart connects local parties but is not a party to off-platform transactions, deliveries, or travel arrangements. Please verify details independently before paying or travelling.
+              </p>
+              <p>
+                <strong style={{ color: 'var(--text-primary)' }}>4. Subscriptions, Leads &amp; Ads:</strong> Suppliers receive free trial leads and can watch sponsor videos for bonus leads or upgrade to paid plans. Buyer requests may display a short sponsor ad before broadcasting to keep the platform accessible.
+              </p>
+              <p>
+                <strong style={{ color: 'var(--text-primary)' }}>5. Moderation &amp; Privacy:</strong> Administrators may suspend accounts or remove posts that violate these rules. Your data is handled as described in our Privacy Policy.
+              </p>
+            </div>
+            <div className="px-5 py-3.5 border-t flex items-center justify-end gap-2" style={{ borderColor: 'var(--border-color)' }}>
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="min-h-[38px] px-4 rounded-xl border text-xs font-medium"
+                style={{ borderColor: 'var(--border-color)' }}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAcceptedTerms(true);
+                  setShowTermsModal(false);
+                }}
+                className="btn-primary min-h-[38px] px-4 rounded-xl text-xs font-semibold"
+              >
+                I Accept
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 };

@@ -11,15 +11,18 @@ import {
   MapPin,
   Navigation,
   ShieldCheck,
+  Building2,
+  ExternalLink,
 } from 'lucide-react';
 import type { GeoLocation, LanguageCode, ThemeId, User } from '../types';
 import { CATEGORIES, LANGUAGES, THEMES } from '../lib/themes';
-import { isPermissionDeniedError, requestCurrentLocation } from '../lib/location';
+import { isPermissionDeniedError, requestCurrentLocation, reverseGeocodeCoords } from '../lib/location';
 import { apiRequest, fileToDataUrl } from '../lib/api';
 import { requestMobileNotificationPermission, showMobileNotification } from '../lib/notifications';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { TranslationDict } from '../lib/i18n';
 import { LocationPermissionModal } from './LocationPermissionModal';
+import { LocationMapPicker } from './LocationMapPicker';
 import { DownloadAppSection } from './DownloadAppSection';
 
 interface SettingsViewProps {
@@ -62,8 +65,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [permDeniedOpen, setPermDeniedOpen] = useState(false);
   const [businessName, setBusinessName] = useState(user?.supplierProfile?.businessName || '');
   const [category, setCategory] = useState(user?.supplierProfile?.category || CATEGORIES[0]);
+  const [gstNumber, setGstNumber] = useState(user?.supplierProfile?.gstNumber || '');
+  const [website, setWebsite] = useState(user?.supplierProfile?.website || '');
+  const [description, setDescription] = useState(user?.supplierProfile?.description || '');
   const [shopImages, setShopImages] = useState<string[]>(user?.supplierProfile?.shopImages || []);
   const [allowDirectCalls, setAllowDirectCalls] = useState(user?.supplierProfile?.allowDirectCalls ?? true);
+  const [allowShopVisits, setAllowShopVisits] = useState(user?.supplierProfile?.allowShopVisits !== false);
 
   const [prefs, setPrefs] = useState(
     user?.notificationPrefs || {
@@ -123,7 +130,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             state: location.state.trim() || 'Karnataka',
             lat: location.lat,
             lng: location.lng,
-            address: location.address || user.location.address,
+            address: location.address?.trim() || '',
           },
           notificationPrefs: prefs,
           ...(user.role === 'supplier'
@@ -131,8 +138,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 supplierUpdate: {
                   businessName,
                   category,
+                  gstNumber,
+                  website: website.trim(),
+                  description,
                   operatingRadiusKm: radiusKm,
                   allowDirectCalls,
+                  allowShopVisits,
                   shopImages,
                 },
               }
@@ -405,11 +416,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 style={{ color: 'var(--accent)' }}
               />
 
+              <div className="flex items-center gap-2 text-sm font-semibold pt-2">
+                <Building2 className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+                <span>Company Details &amp; Shop Location</span>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
-                  placeholder="Business Name"
+                  placeholder="Business / Shop Name"
                   className="input-field rounded-lg px-3.5 py-2.5 text-sm min-h-[42px]"
                 />
                 <select
@@ -421,16 +437,101 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </select>
               </div>
 
-              <label className="flex items-center gap-3 cursor-pointer text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
-                  type="checkbox"
-                  checked={allowDirectCalls}
-                  onChange={(e) => setAllowDirectCalls(e.target.checked)}
-                  className="w-4 h-4 accent-current"
-                  style={{ color: 'var(--accent)' }}
+                  value={gstNumber}
+                  onChange={(e) => setGstNumber(e.target.value)}
+                  placeholder="GST Number (optional)"
+                  className="input-field rounded-lg px-3.5 py-2.5 text-sm min-h-[42px]"
                 />
-                <span>Allow buyers to call directly after quote submission</span>
-              </label>
+                <input
+                  value={location.address || ''}
+                  onChange={(e) => setLocation((prev) => ({ ...prev, address: e.target.value }))}
+                  placeholder="Exact Shop Address / Landmark"
+                  className="input-field rounded-lg px-3.5 py-2.5 text-sm min-h-[42px]"
+                />
+              </div>
+
+              <input
+                type="text"
+                inputMode="url"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                placeholder="Website (optional) — e.g. https://yourshop.com"
+                className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm min-h-[42px]"
+              />
+
+              <textarea
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe your company, products, hours, or wholesale strengths..."
+                className="input-field w-full rounded-lg px-3.5 py-2.5 text-sm"
+              />
+
+              <div className="p-3.5 rounded-xl border space-y-2.5" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--accent-text)' }} />
+                    Exact Shop Map Pin (for Direct Navigation)
+                  </span>
+                  {Number.isFinite(location.lat) && Number.isFinite(location.lng) && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${location.lat},${location.lng}`)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-medium inline-flex items-center gap-1 hover:underline"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      Test in Google Maps
+                    </a>
+                  )}
+                </div>
+                <LocationMapPicker
+                  lat={location.lat}
+                  lng={location.lng}
+                  rangeKm={radiusKm}
+                  onSelect={async (newLat, newLng) => {
+                    setLocation((prev) => ({ ...prev, lat: newLat, lng: newLng }));
+                    const geo = await reverseGeocodeCoords(newLat, newLng);
+                    setLocation((prev) => ({
+                      ...prev,
+                      lat: newLat,
+                      lng: newLng,
+                      city: geo.city || prev.city,
+                      state: geo.state || prev.state,
+                      address: prev.address || geo.address || '',
+                    }));
+                  }}
+                />
+              </div>
+
+              <div className="space-y-2.5">
+                <label className="flex items-start gap-3 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={allowShopVisits}
+                    onChange={(e) => setAllowShopVisits(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-current shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  />
+                  <span>
+                    <strong>Allow buyers to visit my shop directly to purchase</strong> (shows my exact shop location and navigation link to nearby buyers)
+                  </span>
+                </label>
+
+                <label className="flex items-center gap-3 cursor-pointer text-xs">
+                  <input
+                    type="checkbox"
+                    checked={allowDirectCalls}
+                    onChange={(e) => setAllowDirectCalls(e.target.checked)}
+                    className="w-4 h-4 accent-current shrink-0"
+                    style={{ color: 'var(--accent)' }}
+                  />
+                  <span>Allow buyers to call directly after quote submission</span>
+                </label>
+              </div>
 
               <div>
                 <div className="flex items-center justify-between mb-2">

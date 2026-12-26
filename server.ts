@@ -352,6 +352,20 @@ function extractTenDigitMobile(raw: string): string | null {
   return null;
 }
 
+function normalizeWebsiteUrl(raw?: string): string | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 const RegisterSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(150),
@@ -365,12 +379,17 @@ const RegisterSchema = z.object({
   password: z.string().min(6).max(128),
   role: z.enum(['buyer', 'supplier']),
   rememberMe: z.boolean().optional().default(true),
+  acceptedTerms: z.literal(true, {
+    error: 'Please accept the Terms & Conditions to create an account.',
+  }),
   location: GeoSchema,
   businessName: z.string().trim().min(2).max(140).optional(),
   category: z.string().trim().min(2).max(80).optional(),
   gstNumber: z.string().trim().max(24).optional(),
+  website: z.string().trim().max(300).optional(),
   description: z.string().trim().max(600).optional(),
   operatingRadiusKm: z.number().finite().min(5).max(500).optional(),
+  allowShopVisits: z.boolean().optional(),
   shopImages: z.array(z.string().min(1)).optional(),
 });
 
@@ -480,6 +499,8 @@ app.get('/api/suppliers', optionalAuth, (req: AuthedRequest, res: Response) => {
         location: u.location,
         businessName: sp.businessName,
         category: sp.category,
+        gstNumber: sp.gstNumber || '',
+        website: sp.website || '',
         description: sp.description,
         operatingRadiusKm: sp.operatingRadiusKm,
         shopImages: sp.shopImages,
@@ -490,6 +511,7 @@ app.get('/api/suppliers', optionalAuth, (req: AuthedRequest, res: Response) => {
         completedOrders: sp.completedOrders,
         responseTimeMin: sp.responseTimeMin,
         allowDirectCalls: sp.allowDirectCalls,
+        allowShopVisits: sp.allowShopVisits !== false,
         distanceKm: dist,
       };
     });
@@ -711,9 +733,24 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
   }
 
   let validatedShopImages: string[] = [];
+  let normalizedWebsite = '';
   if (data.role === 'supplier') {
     if (!data.businessName || !data.category) {
       res.status(400).json({ error: 'Business name and category are required for suppliers.' });
+      return;
+    }
+    const maybeWebsite = normalizeWebsiteUrl(data.website);
+    if (maybeWebsite === null) {
+      res.status(400).json({ error: 'Enter a valid website URL (e.g. https://yourshop.com) or leave it blank.' });
+      return;
+    }
+    normalizedWebsite = maybeWebsite;
+    if (!data.location.address || data.location.address.trim().length < 4) {
+      res.status(400).json({ error: 'Please provide your exact shop street address or landmark so buyers can navigate directly.' });
+      return;
+    }
+    if (data.allowShopVisits !== true) {
+      res.status(400).json({ error: 'Please agree that buyers can visit your shop directly to purchase.' });
       return;
     }
     const rawImages = data.shopImages || [];
@@ -765,6 +802,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
             businessName: data.businessName!,
             category: data.category!,
             gstNumber: data.gstNumber || '',
+            website: normalizedWebsite,
             description:
               data.description || `Local ${data.category} supplier serving ${data.location.city}.`,
             operatingRadiusKm: data.operatingRadiusKm || 25,
@@ -779,6 +817,7 @@ app.post('/api/auth/register', (req: Request, res: Response) => {
             completedOrders: 0,
             responseTimeMin: 20,
             allowDirectCalls: true,
+            allowShopVisits: true,
           },
         }
       : {}),
@@ -1410,9 +1449,11 @@ app.patch('/api/auth/profile', requireAuth, (req: AuthedRequest, res: Response) 
         businessName: z.string().trim().min(2).max(140).optional(),
         category: z.string().trim().min(2).max(80).optional(),
         gstNumber: z.string().trim().max(24).optional(),
+        website: z.string().trim().max(300).optional(),
         description: z.string().trim().max(600).optional(),
         operatingRadiusKm: z.number().finite().min(5).max(500).optional(),
         allowDirectCalls: z.boolean().optional(),
+        allowShopVisits: z.boolean().optional(),
         shopImages: z.array(z.string().min(1)).min(3).max(8).optional(),
       })
       .optional(),
@@ -1461,12 +1502,23 @@ app.patch('/api/auth/profile', requireAuth, (req: AuthedRequest, res: Response) 
     if (su.businessName) user.supplierProfile.businessName = su.businessName;
     if (su.category) user.supplierProfile.category = su.category;
     if (su.gstNumber !== undefined) user.supplierProfile.gstNumber = su.gstNumber;
+    if (su.website !== undefined) {
+      const normalized = normalizeWebsiteUrl(su.website);
+      if (normalized === null) {
+        res.status(400).json({ error: 'Enter a valid website URL (e.g. https://yourshop.com) or leave it blank.' });
+        return;
+      }
+      user.supplierProfile.website = normalized;
+    }
     if (su.description !== undefined) user.supplierProfile.description = su.description;
     if (su.operatingRadiusKm !== undefined) {
       user.supplierProfile.operatingRadiusKm = su.operatingRadiusKm;
     }
     if (su.allowDirectCalls !== undefined) {
       user.supplierProfile.allowDirectCalls = su.allowDirectCalls;
+    }
+    if (su.allowShopVisits !== undefined) {
+      user.supplierProfile.allowShopVisits = su.allowShopVisits;
     }
     if (su.shopImages) {
       try {

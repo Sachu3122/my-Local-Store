@@ -1,9 +1,39 @@
 import React, { useEffect, useState } from 'react';
-import { MapPin, Star, ShieldCheck, Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
+import {
+  MapPin,
+  Star,
+  ShieldCheck,
+  Search,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  Navigation,
+  Building2,
+  CheckCircle2,
+  Globe,
+} from 'lucide-react';
 import type { PublicSupplier, Review, User } from '../types';
 import { apiRequest } from '../lib/api';
 import { CATEGORIES } from '../lib/themes';
 import type { TranslationDict } from '../lib/i18n';
+
+function getShopDirectionsUrl(lat?: number, lng?: number): string | null {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
+function getSafeWebsiteUrl(raw?: string): { href: string; label: string } | null {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return { href: parsed.toString(), label: parsed.hostname.replace(/^www\./i, '') };
+  } catch {
+    return null;
+  }
+}
 
 interface SuppliersViewProps {
   user: User | null;
@@ -178,47 +208,108 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {suppliers.map((sup) => (
-            <button
-              key={sup.id}
-              onClick={() => openSupplier(sup)}
-              className="surface-card rounded-2xl overflow-hidden text-left transition hover:-translate-y-0.5 hover:shadow-md flex flex-col"
-            >
-              <div className="relative aspect-[4/3] w-full overflow-hidden surface-subtle">
-                <img
-                  src={sup.shopImages[0]}
-                  alt={sup.businessName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/65 to-transparent" />
-                <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs text-white font-medium">
-                  <span>{sup.shopImages.length} shop photos</span>
-                  <span className="font-mono-num">{sup.distanceKm} km away</span>
+          {suppliers.map((sup) => {
+            const directionsUrl = getShopDirectionsUrl(sup.location.lat, sup.location.lng);
+            const websiteLink = getSafeWebsiteUrl(sup.website);
+            const walkInAllowed = sup.allowShopVisits !== false;
+            return (
+              <div
+                key={sup.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => openSupplier(sup)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openSupplier(sup);
+                  }
+                }}
+                className="surface-card rounded-2xl overflow-hidden text-left transition hover:-translate-y-0.5 hover:shadow-md flex flex-col cursor-pointer"
+              >
+                <div className="relative aspect-[4/3] w-full overflow-hidden surface-subtle">
+                  <img
+                    src={sup.shopImages[0]}
+                    alt={sup.businessName}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/65 to-transparent" />
+                  <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs text-white font-medium">
+                    <span>{sup.shopImages.length} shop photos</span>
+                    <span className="font-mono-num">{sup.distanceKm} km away</span>
+                  </div>
+                </div>
+                <div className="p-5 flex-1 flex flex-col space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span className="truncate">
+                      {sup.category}
+                      {sup.subscriptionTier === 'annual' || sup.subscriptionTier === 'monthly' ? ' · Featured' : ''}
+                    </span>
+                    <span className="inline-flex items-center gap-1 font-mono-num font-medium shrink-0" style={{ color: 'var(--text-primary)' }}>
+                      <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                      {sup.rating.toFixed(1)} ({sup.reviewCount})
+                    </span>
+                  </div>
+                  <h3 className="text-base font-semibold leading-snug">{sup.businessName}</h3>
+                  <p className="text-sm line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
+                    {sup.description}
+                  </p>
+
+                  <div className="flex items-start gap-1.5 text-xs pt-1" style={{ color: 'var(--text-secondary)' }}>
+                    <MapPin className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                    <span className="line-clamp-1">
+                      {sup.location.address ? `${sup.location.address}, ${sup.location.city}` : `${sup.location.city}, ${sup.location.state}`}
+                    </span>
+                  </div>
+
+                  {websiteLink && (
+                    <a
+                      href={websiteLink.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1.5 text-xs hover:underline w-fit max-w-full"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      <Globe className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{websiteLink.label}</span>
+                    </a>
+                  )}
+
+                  {walkInAllowed && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium" style={{ color: 'var(--success)' }}>
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Direct shop visits welcome</span>
+                    </div>
+                  )}
+
+                  <div className="pt-3 mt-auto border-t flex items-center justify-between gap-2 text-xs" style={{ borderColor: 'var(--border-color)' }}>
+                    <span className="inline-flex items-center gap-1" style={{ color: sup.verified ? 'var(--success)' : 'var(--text-muted)' }}>
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      {sup.verified ? 'Verified' : 'Pending'}
+                    </span>
+                    {directionsUrl && (
+                      <a
+                        href={directionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-semibold border transition hover:opacity-85"
+                        style={{
+                          borderColor: 'var(--accent)',
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-text)',
+                        }}
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>Navigate</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
-              <div className="p-5 flex-1 flex flex-col space-y-2.5">
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {sup.category}
-                  {sup.subscriptionTier === 'annual' || sup.subscriptionTier === 'monthly' ? ' · Featured' : ''}
-                </div>
-                <h3 className="text-base font-semibold leading-snug">{sup.businessName}</h3>
-                <p className="text-sm line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
-                  {sup.description}
-                </p>
-                <div className="pt-3 mt-auto border-t flex items-center justify-between text-xs" style={{ borderColor: 'var(--border-color)' }}>
-                  <span className="inline-flex items-center gap-1 font-mono-num font-medium">
-                    <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                    {sup.rating.toFixed(1)} ({sup.reviewCount})
-                  </span>
-                  <span className="inline-flex items-center gap-1" style={{ color: sup.verified ? 'var(--success)' : 'var(--text-muted)' }}>
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {sup.verified ? 'Verified' : 'Pending'}
-                  </span>
-                </div>
-              </div>
-            </button>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -302,6 +393,94 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                 {selected.description}
               </p>
 
+              {/* Company Details & Direct Shop Navigation */}
+              <div className="p-4 rounded-xl border space-y-3" style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold flex items-center gap-1.5">
+                    <Building2 className="w-4 h-4" style={{ color: 'var(--accent-text)' }} />
+                    <span>Company Details &amp; Location</span>
+                  </h3>
+                  {selected.allowShopVisits !== false ? (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color: 'var(--success)' }}>
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Walk-in purchases welcome
+                    </span>
+                  ) : (
+                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Contact before visiting
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <div style={{ color: 'var(--text-muted)' }}>Business / Contact</div>
+                    <div className="font-semibold mt-0.5">{selected.businessName}</div>
+                    <div style={{ color: 'var(--text-secondary)' }}>Owner: {selected.name}</div>
+                  </div>
+                  <div>
+                    <div style={{ color: 'var(--text-muted)' }}>Category &amp; GST</div>
+                    <div className="font-semibold mt-0.5">{selected.category}</div>
+                    <div className="font-mono-num" style={{ color: 'var(--text-secondary)' }}>
+                      {selected.gstNumber ? `GST: ${selected.gstNumber}` : 'GST not listed'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2 text-xs pt-2 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <MapPin className="w-4 h-4 mt-0.5 shrink-0" style={{ color: 'var(--accent-text)' }} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium break-words">
+                      {selected.location.address ? `${selected.location.address}, ` : ''}
+                      {selected.location.city}, {selected.location.state}
+                    </div>
+                    {Number.isFinite(selected.location.lat) && Number.isFinite(selected.location.lng) && (
+                      <div className="font-mono-num text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        GPS: {selected.location.lat.toFixed(4)}, {selected.location.lng.toFixed(4)}
+                        {typeof selected.distanceKm === 'number' ? ` · ${selected.distanceKm} km away` : ''}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {(() => {
+                  const directionsUrl = getShopDirectionsUrl(selected.location.lat, selected.location.lng);
+                  const websiteLink = getSafeWebsiteUrl(selected.website);
+                  if (!directionsUrl && !websiteLink) return null;
+                  return (
+                    <div className={`grid grid-cols-1 ${directionsUrl && websiteLink ? 'sm:grid-cols-2' : ''} gap-2.5`}>
+                      {directionsUrl && (
+                        <a
+                          href={directionsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-primary w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2"
+                        >
+                          <Navigation className="w-4 h-4" />
+                          <span>Navigate to Shop</span>
+                        </a>
+                      )}
+                      {websiteLink && (
+                        <a
+                          href={websiteLink.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border inline-flex items-center justify-center gap-2 transition hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--accent)',
+                            backgroundColor: 'var(--bg-surface)',
+                            color: 'var(--accent-text)',
+                          }}
+                        >
+                          <Globe className="w-4 h-4" />
+                          <span className="truncate">Visit Website</span>
+                        </a>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
               <div className="space-y-3">
                 <h3 className="text-sm font-semibold">Verified Customer Reviews ({reviews.length})</h3>
                 {reviews.length === 0 ? (
@@ -331,7 +510,12 @@ export const SuppliersView: React.FC<SuppliersViewProps> = ({
                     setSelected(null);
                     onPostRequestToSupplier(cat);
                   }}
-                  className="btn-primary w-full min-h-[46px] rounded-xl text-sm font-semibold"
+                  className="w-full min-h-[44px] rounded-xl text-sm font-semibold border transition hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
+                  }}
                 >
                   Request Quotes in {selected.category}
                 </button>

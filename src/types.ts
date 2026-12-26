@@ -28,6 +28,7 @@ export interface SupplierProfile {
   businessName: string;
   category: string;
   gstNumber?: string;
+  website?: string;
   description: string;
   operatingRadiusKm: number;
   shopImages: string[];
@@ -41,6 +42,7 @@ export interface SupplierProfile {
   completedOrders: number;
   responseTimeMin: number;
   allowDirectCalls: boolean;
+  allowShopVisits?: boolean;
 }
 
 export interface User {
@@ -258,6 +260,8 @@ export interface PublicSupplier {
   location: GeoLocation;
   businessName: string;
   category: string;
+  gstNumber?: string;
+  website?: string;
   description: string;
   operatingRadiusKm: number;
   shopImages: string[];
@@ -268,5 +272,6 @@ export interface PublicSupplier {
   completedOrders: number;
   responseTimeMin: number;
   allowDirectCalls: boolean;
+  allowShopVisits?: boolean;
   distanceKm?: number;
 }

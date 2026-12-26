@@ -388,6 +388,7 @@ function createSeedDatabase(): Database {
         completedOrders: 61,
         responseTimeMin: 12,
         allowDirectCalls: true,
+        allowShopVisits: true,
       },
     },
     {
@@ -418,6 +419,7 @@ function createSeedDatabase(): Database {
         completedOrders: 42,
         responseTimeMin: 18,
         allowDirectCalls: true,
+        allowShopVisits: true,
       },
     },
     {
@@ -448,6 +450,7 @@ function createSeedDatabase(): Database {
         completedOrders: 33,
         responseTimeMin: 15,
         allowDirectCalls: true,
+        allowShopVisits: true,
       },
     },
     {
@@ -478,6 +481,7 @@ function createSeedDatabase(): Database {
         completedOrders: 24,
         responseTimeMin: 22,
         allowDirectCalls: true,
+        allowShopVisits: true,
       },
     },
     {
@@ -508,6 +512,7 @@ function createSeedDatabase(): Database {
         completedOrders: 95,
         responseTimeMin: 10,
         allowDirectCalls: true,
+        allowShopVisits: true,
       },
     },
   ];
@@ -939,6 +944,10 @@ export function getDb(): Database {
           migrated = true;
         }
         const sp = u.supplierProfile;
+        if (sp && typeof sp.allowShopVisits !== 'boolean') {
+          sp.allowShopVisits = true;
+          migrated = true;
+        }
         if (sp && tierMap[sp.subscriptionTier]) {
           sp.subscriptionTier = tierMap[sp.subscriptionTier];
           migrated = true;
