@@ -288,7 +288,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <h2 className="text-base font-semibold">Admin Control Panel</h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                Manage site maintenance mode, user access, supplier verification, categories, and broadcast notifications
+                Manage site maintenance mode, user access, supplier verification, categories, Google Sheets ad tracking, and broadcast notifications
               </p>
             </div>
           </div>

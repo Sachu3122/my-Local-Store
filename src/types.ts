@@ -101,6 +101,41 @@ export interface AdminOverviewStats {
   activePaidSubscriptions: number;
   totalRevenue: number;
   totalNotifications: number;
+  totalAdsShown?: number;
+  completedAds?: number;
+}
+
+export interface AdEvent {
+  id: string;
+  sessionId: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userRole: UserRole;
+  purpose: 'post_video' | 'supplier_lead';
+  status: 'started' | 'completed';
+  durationSeconds: number;
+  createdAt: string;
+  completedAt?: string | null;
+}
+
+export interface AdDailyStat {
+  date: string;
+  started: number;
+  completed: number;
+  requestAds: number;
+  supplierAds: number;
+}
+
+export interface AdStatsResponse {
+  totalStarted: number;
+  totalCompleted: number;
+  requestAdsStarted: number;
+  requestAdsCompleted: number;
+  supplierAdsStarted: number;
+  supplierAdsCompleted: number;
+  dailyBreakdown: AdDailyStat[];
+  recentEvents: AdEvent[];
 }
 
 export interface MediaAttachment {

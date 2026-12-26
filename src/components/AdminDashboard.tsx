@@ -18,6 +18,7 @@ import {
   History,
   Crown,
   Save,
+  FileSpreadsheet,
 } from 'lucide-react';
 import type {
   AdminOverviewStats,
@@ -29,8 +30,9 @@ import type {
 } from '../types';
 import { apiRequest, setAuthToken } from '../lib/api';
 import { formatINR, timeAgo } from '../lib/themes';
+import { GoogleSheetsAdsPanel } from './GoogleSheetsAdsPanel';
 
-type AdminTab = 'overview' | 'maintenance' | 'users' | 'categories' | 'requests' | 'broadcast';
+type AdminTab = 'overview' | 'sheets' | 'maintenance' | 'users' | 'categories' | 'requests' | 'broadcast';
 
 interface AdminStatus {
   isAdmin: boolean;
@@ -448,6 +450,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const tabs: Array<{ id: AdminTab; label: string; Icon: React.ElementType }> = [
     { id: 'overview', label: 'Overview', Icon: ShieldCheck },
+    { id: 'sheets', label: 'Google Sheets (Ads)', Icon: FileSpreadsheet },
     { id: 'maintenance', label: 'Site & Maintenance', Icon: Settings2 },
     { id: 'users', label: 'Users & Access', Icon: Users },
     { id: 'categories', label: 'Categories', Icon: Tags },
@@ -503,11 +506,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && stats && (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             {[
               { label: 'Total Users', value: stats.totalUsers, note: `${stats.totalBuyers} buyers · ${stats.totalSuppliers} suppliers` },
               { label: 'Verified Shops', value: stats.verifiedSuppliers, note: `${stats.activePaidSubscriptions} paid subscriptions` },
               { label: 'Active Requests', value: stats.openRequests, note: `${stats.totalRequests} total · ${stats.totalBids} bids` },
+              { label: 'Google Ads Shown', value: stats.totalAdsShown ?? 0, note: `${stats.completedAds ?? 0} watched fully` },
               { label: 'Subscription Revenue', value: formatINR(stats.totalRevenue), note: `${stats.suspendedUsers} suspended · ${stats.adminUsers} admins` },
             ].map((card) => (
               <div key={card.label} className="surface-card rounded-2xl p-5 space-y-1">
@@ -547,7 +551,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* TAB 2: SITE & MAINTENANCE */}
+      {/* TAB 2: GOOGLE SHEETS AD TRACKER */}
+      {activeTab === 'sheets' && <GoogleSheetsAdsPanel onToast={onToast} />}
+
+      {/* TAB 3: SITE & MAINTENANCE */}
       {activeTab === 'maintenance' && config && (
         <div className="surface-card rounded-2xl p-6 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

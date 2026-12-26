@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
+  AdEvent,
   AuditLogEntry,
   Bid,
   ChatMessage,
@@ -77,6 +78,7 @@ export interface Database {
   sessions: StoredSession[];
   phoneOtpChallenges: StoredPhoneOtpChallenge[];
   adSessions: StoredAdSession[];
+  adEvents: AdEvent[];
   requests: ProductRequest[];
   bids: Bid[];
   conversations: Conversation[];
@@ -870,6 +872,7 @@ function createSeedDatabase(): Database {
     sessions: [],
     phoneOtpChallenges: [],
     adSessions: [],
+    adEvents: [],
     requests,
     bids,
     conversations,
@@ -911,6 +914,10 @@ export function getDb(): Database {
       }
       if (!Array.isArray(dbInstance.adSessions)) {
         dbInstance.adSessions = [];
+        migrated = true;
+      }
+      if (!Array.isArray(dbInstance.adEvents)) {
+        dbInstance.adEvents = [];
         migrated = true;
       }
       if (!dbInstance.siteConfig) {

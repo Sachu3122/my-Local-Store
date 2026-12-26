@@ -1099,9 +1099,51 @@ app.get('/api/admin/overview', requireAdmin, (_req: AuthedRequest, res: Response
       ).length,
       totalRevenue,
       totalNotifications: db.notifications.length,
+      totalAdsShown: db.adEvents.length,
+      completedAds: db.adEvents.filter((e) => e.status === 'completed').length,
     },
     siteConfig: db.siteConfig,
     auditLogs: db.auditLogs.slice(0, 60),
+  });
+});
+
+app.get('/api/admin/ads/stats', requireAdmin, (_req: AuthedRequest, res: Response) => {
+  const db = getDb();
+  const events = [...db.adEvents].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+  );
+
+  const dailyMap = new Map<
+    string,
+    { date: string; started: number; completed: number; requestAds: number; supplierAds: number }
+  >();
+  for (const ev of events) {
+    const day = ev.createdAt.slice(0, 10);
+    const entry = dailyMap.get(day) || {
+      date: day,
+      started: 0,
+      completed: 0,
+      requestAds: 0,
+      supplierAds: 0,
+    };
+    entry.started += 1;
+    if (ev.status === 'completed') entry.completed += 1;
+    if (ev.purpose === 'post_video') entry.requestAds += 1;
+    else entry.supplierAds += 1;
+    dailyMap.set(day, entry);
+  }
+
+  const dailyBreakdown = Array.from(dailyMap.values()).sort((a, b) => b.date.localeCompare(a.date));
+
+  res.json({
+    totalStarted: events.length,
+    totalCompleted: events.filter((e) => e.status === 'completed').length,
+    requestAdsStarted: events.filter((e) => e.purpose === 'post_video').length,
+    requestAdsCompleted: events.filter((e) => e.purpose === 'post_video' && e.status === 'completed').length,
+    supplierAdsStarted: events.filter((e) => e.purpose === 'supplier_lead').length,
+    supplierAdsCompleted: events.filter((e) => e.purpose === 'supplier_lead' && e.status === 'completed').length,
+    dailyBreakdown,
+    recentEvents: events.slice(0, 200),
   });
 });
 
@@ -2787,6 +2829,19 @@ app.post('/api/ads/start', requireAuth, (req: AuthedRequest, res: Response) => {
     consumed: false,
   };
   db.adSessions.push(session);
+  db.adEvents.push({
+    id: `adev-${crypto.randomUUID().slice(0, 12)}`,
+    sessionId: session.id,
+    userId: user.id,
+    userName: user.name,
+    userEmail: user.email,
+    userRole: user.role,
+    purpose: parsed.data.purpose,
+    status: 'started',
+    durationSeconds: AD_WATCH_DURATION_SEC,
+    createdAt: session.startedAt,
+    completedAt: null,
+  });
   saveDb();
 
   res.json({ sessionId: session.id, durationSeconds: AD_WATCH_DURATION_SEC });
@@ -2823,6 +2878,26 @@ app.post('/api/ads/complete', requireAuth, (req: AuthedRequest, res: Response) =
   }
 
   session.completed = true;
+  const completedAt = new Date().toISOString();
+  const existingAdEvent = db.adEvents.find((e) => e.sessionId === session.id);
+  if (existingAdEvent) {
+    existingAdEvent.status = 'completed';
+    existingAdEvent.completedAt = completedAt;
+  } else {
+    db.adEvents.push({
+      id: `adev-${crypto.randomUUID().slice(0, 12)}`,
+      sessionId: session.id,
+      userId: user.id,
+      userName: user.name,
+      userEmail: user.email,
+      userRole: user.role,
+      purpose: session.purpose,
+      status: 'completed',
+      durationSeconds: AD_WATCH_DURATION_SEC,
+      createdAt: session.startedAt,
+      completedAt,
+    });
+  }
 
   if (session.purpose === 'supplier_lead') {
     if (user.supplierProfile) {
